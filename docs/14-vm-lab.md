@@ -244,7 +244,10 @@ already staged for the stage-1 build. After `scripts/01_stage_inputs.sh` and
 GPT projection or a usable compat workspace:
 [`docs/22-vm-build.md`](22-vm-build.md) and `scripts/22_build_vm.sh`. Runtime
 UI/theme/database assets that are not in the package can be captured from the
-owner's car through [`docs/23-car-assets.md`](23-car-assets.md).
+owner's car through [`docs/23-car-assets.md`](23-car-assets.md). For authentic
+Home/Settings/Radio evidence beyond the vendor-kernel slices, the external
+stock-init VM is described in [`docs/24-reference-vm.md`](24-reference-vm.md);
+it is local-only and not vendored.
 
 ```sh
 # Mode V

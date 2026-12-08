@@ -1,8 +1,10 @@
 # 22 — Building the two VM profiles
 
 TARGET: Ioniq 5 Gen5W_L (Linux), firmware `NE_E.EUR.S5W_L.001.001.260128`
-(EU). Status: **WIP — the build path is unit-tested, but the full fidelity
-image requires loop/root and is not yet VM- or car-validated.**
+(EU). Status: **WIP; the fidelity GPT image was built and booted locally on
+2026-11-26 through `esinit` to systemd Multi-User. Evidence is local-only (the
+serial log contains firmware output). Authentic Weston/AppHomeScreen remains
+WIP.**
 
 SCOURGE builds two local VM workspaces from the owner's own decrypted rootfs:
 
@@ -101,14 +103,14 @@ python3 -B tools/vm/launch.py run --profile conformance \
   --root-partition /dev/mmcblk0p5 \
   --kernel-image work/vm/fidelity/bzImage --timeout 300
 python3 -B tools/vm/fidelity/check-stock-boot.py \
-  tools/vm/runs/<run-id> --level esinit
+  tools/vm/runs/<run-id> --level systemd
 ```
 
 `vendor-esinit-spi` runs the built `/init-esinit-spi.sh`, which holds the SPI
-parameter and execs the real esinit. At `--level esinit` the checker expects the
-`p5` root, `FDE SUPPORT: No` and the non-FDE fstab selection. It does **not**
-claim a full Weston/HMI boot. Use `vendor-esinit-fixture` for a Multi-User
-fixture (`--level systemd`); AppHomeScreen/Weston evidence is still WIP.
+parameter and execs the real esinit. At `--level systemd` the checker expects the
+`p5` root, `Local File Systems` and `Multi-User System` in the serial evidence.
+It does **not** claim a full Weston/HMI boot. Use `vendor-esinit-fixture` for
+another Multi-User fixture; AppHomeScreen/Weston evidence is still WIP.
 
 ## Usable build
 
@@ -145,11 +147,27 @@ python3 -B tools/vm/launch.py doctor --graphics
 Stale tools images are refused. Compat kernel/initramfs bytes are pinned and
 gitignored.
 
+## Local validation recorded
+
+On 2026-11-26, a fidelity image built from the owner's own decrypted rootfs
+booted the vendor `4.1.27-abl` kernel with `root=/dev/mmcblk0p5` and
+`init=/init-esinit-spi.sh`, reached `Local File Systems` and `Multi-User System`
+through the real `esinit`, and passed `check-stock-boot.py --level systemd`.
+Two non-emulated services failed in that boot: the CarPlay iAP2 service (no
+Apple authentication hardware) and `check-mount.service` (the vendor
+`/bin/check-mount.sh` is not executable in the extracted rootfs, status
+203/EXEC). Neither blocks the target. The serial log and `result.json` contain
+firmware output and stay local-only.
+
+The same build also produced the helper-injected `p5`, the MICOM service and the
+Weston wrapper. Weston/AppHomeScreen rendering was not part of this run; use the
+external stock-init VM in [docs/24](24-reference-vm.md) for authentic UI
+evidence.
+
 ## Status and limits
 
-- `WIP`: the build scripts are unit-tested, but the full fidelity image has not
-  been built and booted in this checkout (loop/root are required).
-- `VM-validated`: only after a real `launch.py run` records PASS evidence.
+- `locally VM-validated`: the GPT build and `esinit` → systemd Multi-User were
+  exercised on 2026-11-26; the serial/result evidence is local-only.
 - `WIP`: authentic AppHomeScreen rendering, car-snapshot fidelity, maps/audio.
 - Do not claim stock equivalence from the projection. MICOM, GPU/EGL, credential
   state and exact partition roles remain limited.

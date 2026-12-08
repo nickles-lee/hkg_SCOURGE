@@ -1,9 +1,10 @@
 # VM build scripts — fidelity and usable profiles
 
-Status: **WIP — unit-tested build path; full image builds need loop/root and
-are not yet VM- or car-validated.** These scripts build local, gitignored
-workspaces from the owner's own decrypted rootfs. They do not download, decrypt
-or redistribute firmware.
+Status: **WIP — unit-tested; the fidelity GPT image was built and booted
+locally on 2026-11-26 through `esinit` to systemd Multi-User. Evidence is
+local-only. Authentic Weston/AppHomeScreen remains WIP.** These scripts build
+local, gitignored workspaces from the owner's own decrypted rootfs. They do not
+download, decrypt or redistribute firmware.
 
 ## What each profile is
 
@@ -76,6 +77,12 @@ initramfs bytes stay gitignored and pinned.
 
 ## Fidelity boot checks
 
+Local validation (2026-11-26): the built vendor-kernel GPT image reached
+`Local File Systems` and `Multi-User System` through `esinit` and passed
+`--level systemd`; the failed units were the non-emulated CarPlay iAP2 service
+and `check-mount.service` (vendor script not executable, 203/EXEC). Neither
+blocks the target. Logs are local-only.
+
 ```sh
 python3 -B tools/vm/launch.py run --profile conformance \
   --scenario vendor-esinit-spi \
@@ -83,13 +90,12 @@ python3 -B tools/vm/launch.py run --profile conformance \
   --root-partition /dev/mmcblk0p5 \
   --kernel-image work/vm/fidelity/bzImage --timeout 300
 python3 -B tools/vm/fidelity/check-stock-boot.py \
-  tools/vm/runs/<run-id> --level esinit
+  tools/vm/runs/<run-id> --level systemd
 ```
 
-Required at `--level esinit`: `mmcblk0p5`, `FDE SUPPORT: No`, and
-`use fstab for non FDE`. This is not a full Weston/HMI claim. For a Multi-User
-fixture use `vendor-esinit-fixture` with `--level systemd`; AppHomeScreen/Weston
-evidence remains WIP.
+Required at `--level systemd`: `mmcblk0p5`, `Reached target Local File
+Systems`, and `Reached target Multi-User System`. This is not a full
+Weston/HMI claim. AppHomeScreen/Weston evidence remains WIP.
 
 ## Usable boot
 
