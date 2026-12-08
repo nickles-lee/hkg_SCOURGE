@@ -50,12 +50,12 @@ Nothing OEM is committed. The inputs are split by source and profile:
 |---|---|---|---|---|
 | `work/rootfs` tree | `02_decrypt_rootfs.sh` → `work/stock-plain.tar.gz`, then extract | required | required | local `prepare_firmware.sh` uses the car rootfs capture; adapt it for a tree |
 | vendor `bzImage-4.1.27-abl` | the same decrypted rootfs tree | required | copied for reference; compat uses its own kernel | not used (mainline 6.1) |
-| `navi`/`new_gui` | official package or car capture | optional (empty navi still boots) | optional UI assets | required for themed UI |
+| `navi`/`new_gui` | official package or car capture | optional (not exercised in the recorded fidelity run) | optional UI assets | required for themed UI |
 | `AppHomeScreen` QML + `images/hmc` | current car pull (`docs/23`) | not used | optional assets | recommended for current UI |
 | `micom-dbus-sim` | `tools/vm/build_guest_tools.sh` | optional (`--micom-standin`) | not used | external MCU emulator instead |
 | compat kernel + initramfs | `tools/vm/compat/pin-kernel.sh` + `build-initramfs.sh` | not used | required | not used |
 | tools image | `tools/vm/build_tools.sh` | scenarios that need tools | not used | not used |
-| `/navi/Data` maps | car capture | no | no | optional; only for a non-black Navigation frame |
+| `/navi2/Data` maps (car; `/navi/Data` in the external VM) | car capture | no | no | optional; only for a non-black Navigation frame |
 
 The external VM's exact inputs and local paths are in [docs/24](24-reference-vm.md).
 

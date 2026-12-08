@@ -305,9 +305,11 @@ research controller helper, but this is not yet stock-equivalent. Current gaps:
   under `/tmp/new_gui/new2.0/hmc/{night,day}` for the app's image provider, not
   only under `/app/share/images/hmc`. A layout-only capture can use generated
   placeholders (never committed), but it is not visual-fidelity evidence.
-  TODO: obtain the car-side PNG set under `/app/share/images/hmc/{home,general}`
-  (or the runtime step that materialises `/tmp/new_gui`) and file a GitHub issue
-  when this branch is pushed.
+  TODO: the 2026-12-08 car pull now has the current
+  `/app/share/images/hmc` set (65 MB) and the 2.9 GB `new_gui` tree locally.
+  The remaining gap is the runtime step that materialises `/tmp/new_gui` and a
+  recorded stock AppHomeScreen boot using those car-side assets; the external
+  authentic-UI evidence is local-only.
 - **Launcher boot info.** AppLauncher passes boot-info flags in the child argv
   (`-gui:1`, `-vc:65`, `-dn:2`, ...). Direct launch with those flags sets
   `LCD TYPE`, `ECO TYPE`, `GUI_VARIANT` and day/night successfully, but

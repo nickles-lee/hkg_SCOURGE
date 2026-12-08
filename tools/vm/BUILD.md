@@ -24,7 +24,7 @@ download, decrypt or redistribute firmware.
 | `AppHomeScreen` + `images/hmc` | not used | optional assets | recommended current UI |
 | `micom-dbus-sim` helper | optional | not used | external MCU emulator |
 | compat kernel/initramfs | not used | required | not used |
-| `/navi/Data` maps | no | no | optional; Navigation frame only |
+| `/navi2/Data` maps (car; `/navi/Data` in the VM) | no | no | optional; Navigation frame only |
 
 The full source/profile table is in `docs/22-vm-build.md`. Car pull details are
 in `docs/23-car-assets.md`; the external checkout is in `docs/24-reference-vm.md`.

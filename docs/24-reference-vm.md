@@ -10,7 +10,8 @@ profiles are OEM/private. They stay in the owner's local workspace.
 Local run: the vendor 260128 rootfs and the car's `navi2` UI assets booted
 through `esinit` → systemd → Weston into the authentic Home tile grid, Settings
 and FM Radio screens. The navigation frame was black because the omitted
-`/navi/Data` map set was not supplied. Evidence and logs are under
+external-VM `/navi/Data` map set (the car's `/navi2/Data`) was not supplied.
+Evidence and logs are under
 `~/ioniq/vm/cloudpapi/evidence/`; none of it is committed.
 
 ## What it is
