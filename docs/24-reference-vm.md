@@ -46,10 +46,36 @@ The driver scripts live outside the public repo:
 ~/ioniq/vm/cloudpapi/evidence/            local screenshots/logs (not committed)
 ```
 
+Build and capture:
+
+```sh
+bash ~/ioniq/vm/cloudpapi/prepare_firmware.sh
+cd ~/ioniq5-gen5w_l-vm && make
+bash ~/ioniq/vm/cloudpapi/run_and_capture.sh
+```
+
+`prepare_firmware.sh` builds `firmware/rootfs.tar.gz` from the car capture,
+extracts `navi2/Bin` and `Text.Info` into `firmware/navi/`, and extracts
+`new_gui` into `firmware/new_gui/`. `make` builds the mainline kernel,
+Mesa/llvmpipe, vmkit, navigation image and eMMC image.
+`run_and_capture.sh` starts a fresh headless unit through the QMP/observer
+sockets, waits for the first painted frame, captures Home/Settings/Radio/
+Navigation, and collects `boothealth` plus the guest audit. All three scripts
+refuse to run without the external checkout and owner-provided firmware.
+
 The scripts use the owner's car capture (`rootfs.tar`, `navi2-nonmap.tar`) and
 the external checkout. They are deliberately not part of `tools/vm`: the
 checkout has no license, and the evidence contains OEM UI, VIN-adjacent logs and
 unit state.
+
+## Fresh car pull (2026-12-08)
+
+A targeted SSH pull from the car added the current `AppHomeScreen` QML (22 MB,
+including `battery`/`tweaks`/`wifi1b` overlays), `images/hmc` (65 MB, 4,012
+files) and a current 1920×720 screen capture showing the installed Battery app.
+The existing 2.9 GB `new_gui` tree was reused; `/navi2/Data` maps were not
+pulled. These local artifacts are under `~/ioniq/vm/captures/car-20261208/` and
+are not committed.
 
 ## Relationship to the SCOURGE fidelity boot
 

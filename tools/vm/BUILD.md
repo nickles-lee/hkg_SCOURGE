@@ -14,6 +14,21 @@ download, decrypt or redistribute firmware.
 - **usable** — flat ext4 rootfs for the compat kernel (Mode C). UI assets and
   QML come from the car-assets lane; this profile is not policy evidence.
 
+## Inputs
+
+| Input | Fidelity | Usable | External authentic UI |
+|---|---|---|---|
+| extracted `work/rootfs` tree | required | required | local `prepare_firmware.sh` uses the car rootfs tar |
+| vendor `bzImage-4.1.27-abl` | required | reference copy | mainline 6.1 build |
+| `navi` / `new_gui` | optional | optional assets | needed for themed UI |
+| `AppHomeScreen` + `images/hmc` | not used | optional assets | recommended current UI |
+| `micom-dbus-sim` helper | optional | not used | external MCU emulator |
+| compat kernel/initramfs | not used | required | not used |
+| `/navi/Data` maps | no | no | optional; Navigation frame only |
+
+The full source/profile table is in `docs/22-vm-build.md`. Car pull details are
+in `docs/23-car-assets.md`; the external checkout is in `docs/24-reference-vm.md`.
+
 ## Build a fidelity workspace
 
 ```sh
@@ -104,6 +119,21 @@ python3 -B tools/vm/launch.py run --kernel compat \
   --rootfs work/vm/usable/rootfs.img \
   --profile research --scenario ui-smoke --qmp-screenshot
 ```
+
+## External authentic UI
+
+Authentic Home/Settings/Radio and a real Weston/launcher stack are provided by
+the local-only external stock-init VM (no license, not vendored):
+
+```text
+~/ioniq/vm/cloudpapi/prepare_firmware.sh
+~/ioniq5-gen5w_l-vm/                      external checkout
+~/ioniq/vm/cloudpapi/run_and_capture.sh
+```
+
+It uses the mainline 6.1 VM kernel, software GL and the MCU/CAN emulator, so it
+is an authentic-userland oracle, not policy or hardware evidence. See
+`docs/24-reference-vm.md` and the local `~/ioniq/vm/cloudpapi/README.md`.
 
 ## Limits and status
 

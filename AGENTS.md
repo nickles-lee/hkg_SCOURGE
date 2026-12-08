@@ -100,7 +100,7 @@ repo.
 | To build/fix a package's UI | `docs/ui/styleguide.md` → `deployment-modes.md` → `ux-patterns.md` → the overlay checklist, before writing any QML |
 | To debug a failure | docs/11; rig issues also docs/04 + the upstream field journal (docs/13) |
 | To investigate writable-data usage | docs/18 for the tentative reference and read-only report |
-| To bench-test something in the VM lab before the car | docs/14 (WIP — the lab is not yet packaged in-repo) |
+| To bench-test something in the VM lab before the car | docs/14 overview → docs/22 build (fidelity/usable) and docs/24 for authentic-UI reference |
 | To build a fidelity or usable VM from your own firmware | docs/22 → `scripts/22_build_vm.sh` → `tools/vm/build_vm.py` |
 | To capture runtime assets from your own car | docs/23 → `tools/car-assets/` (read-only inventory or USB dump) |
 | To see authentic userland/Home UI evidence in the external stock-init VM | docs/24 (local-only checkout; no code is vendored) |
