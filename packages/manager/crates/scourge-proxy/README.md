@@ -2,7 +2,7 @@
 
 **Status: source-only WIP. Host unit tests and isolated-netns HTTPS/DNS tests pass; managed-package integration and car validation are pending.**
 
-`scourge-proxy` is a loopback-only HTTP CONNECT and SOCKS5 proxy. It binds every upstream TCP and DNS socket to an explicitly approved interface with Linux `SO_BINDTODEVICE`. It never discovers or falls back to the system default route.
+`scourge-proxy` is a loopback-only HTTP CONNECT and SOCKS5 proxy. It binds every upstream TCP and DNS socket to an explicitly approved interface with Linux `SO_BINDTODEVICE`. It defaults to `usb0` then `wlan0`, prefers an approved interface with an active default route at request time, and fails over within that allowlist. It never discovers an unapproved interface or falls back to the system default route.
 
 ## Build and test
 
@@ -15,17 +15,18 @@ SCOURGE_PROXY_BIN="$CARGO_TARGET_DIR/debug/scourge-proxy" \
   python3 tests/test_scourge_proxy.py -v
 ```
 
-The Python test uses unprivileged user/network namespaces for real HTTPS/DNS requests, ordered failover, and a modem-only negative control that must not be reachable through the proxy. It skips only the netns case when the host cannot create those namespaces; CLI, missing-interface, and connection-limit tests still run.
+The Python test uses unprivileged user/network namespaces for real HTTPS/DNS requests, default route-active selection, ordered failover, and a modem-only negative control that must not be reachable through the proxy. It skips only the netns cases when the host cannot create those namespaces; CLI, missing-interface, and connection-limit tests still run.
 
 ## Use
 
 ```sh
-scourge-proxy --interface usb0
+scourge-proxy                          # default usb0,wlan0 fallback
+scourge-proxy --interface usb0         # pin to one interface
 scourge-proxy --interface wlan0
-scourge-proxy --interface usb0,wlan0   # explicit ordered failover
+scourge-proxy --interface usb0,wlan1   # explicit ordered allowlist
 ```
 
-Defaults are proxy `127.0.0.1:18080`, status `127.0.0.1:18081`, and interface `usb0`. Approved names are exactly `usb0`, `wlan0`, `wlan1`, and `bnep<number>`.
+Defaults are proxy `127.0.0.1:18080`, status `127.0.0.1:18081`, and the ordered pair `usb0,wlan0`. Interfaces with an active default route are preferred, then bound DNS/connect attempts fall back in configured order. Approved names are exactly `usb0`, `wlan0`, `wlan1`, and `bnep<number>`.
 
 ```sh
 curl --proxy http://127.0.0.1:18080 --noproxy "" https://example.com/

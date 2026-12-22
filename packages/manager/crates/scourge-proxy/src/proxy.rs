@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //! Loopback HTTP CONNECT and SOCKS5 proxy with fail-closed upstream transport.
 
-use crate::net::{connect_tcp, ensure_ready, interface_report, resolve, InterfaceReport};
+use crate::net::{
+    connect_tcp, ensure_ready, interface_report, resolve, route_preference_order, InterfaceReport,
+};
 use crate::policy::{EgressError, EgressPolicy};
 use serde_json::{json, Value};
 use std::io::{Read, Write};
@@ -61,6 +63,11 @@ impl ProxyState {
             .iter()
             .find(|report| report.ready)
             .map(|report| report.name.clone());
+        let route_preferred = interfaces
+            .iter()
+            .find(|report| report.ready && report.default_route)
+            .map(|report| report.name.clone());
+        let route_ready = route_preferred.is_some();
         let ready = first_ready.is_some();
         let last_error = self.last_error.lock().ok().and_then(|value| value.clone());
         let last_interface = self
@@ -72,14 +79,17 @@ impl ProxyState {
             .iter()
             .find(|report| report.ready && last_interface.as_ref() == Some(&report.name))
             .map(|report| report.name.clone())
+            .or_else(|| route_preferred.clone())
             .or_else(|| first_ready.clone());
         json!({
             "schema": 1,
             "service": "scourge-proxy",
             "validation": "WIP",
             "ready": ready,
+            "route_ready": route_ready,
             "selected_interface": selected,
             "first_ready_interface": first_ready,
+            "route_preferred_interface": route_preferred,
             "last_successful_interface": last_interface,
             "interfaces": interfaces,
             "proxy_listen": self.proxy_addr.to_string(),
@@ -507,14 +517,14 @@ pub fn destination_allowed(ip: IpAddr) -> bool {
 
 fn connect_target(state: &ProxyState, target: &Target) -> Result<(TcpStream, String), EgressError> {
     let mut last_error = None;
-    for interface in &state.config.policy.interfaces {
-        if let Err(error) = ensure_ready(interface) {
+    for interface in route_preference_order(&state.config.policy.interfaces) {
+        if let Err(error) = ensure_ready(&interface) {
             last_error = Some(error);
             continue;
         }
         let addresses = match resolve(
             &state.config.policy,
-            interface,
+            &interface,
             &target.host,
             state.config.connect_timeout,
         ) {
@@ -528,12 +538,12 @@ fn connect_target(state: &ProxyState, target: &Target) -> Result<(TcpStream, Str
             if !destination_allowed(ip) {
                 return Err(EgressError::for_interface(
                     "egress_destination_refused",
-                    interface,
+                    &interface,
                     format!("upstream address {ip} is local, private or otherwise restricted"),
                 ));
             }
             match connect_tcp(
-                interface,
+                &interface,
                 SocketAddr::new(ip, target.port),
                 state.config.connect_timeout,
             ) {

@@ -213,6 +213,56 @@ def status(port: int) -> dict:
     return document
 
 
+def route_helper(binary: str) -> None:
+    proxy: subprocess.Popen | None = None
+    try:
+        Path("/proc/sys/net/ipv6/conf/all/disable_ipv6").write_text("1\n")
+        Path("/proc/sys/net/ipv6/conf/default/disable_ipv6").write_text("1\n")
+        ip("link", "set", "lo", "up")
+        for name, address in [("usb0", "198.51.100.1"), ("wlan0", "192.0.2.1")]:
+            ip("link", "add", name, "type", "dummy")
+            ip("addr", "add", f"{address}/24", "dev", name)
+            ip("link", "set", name, "up")
+        ip("route", "add", "default", "dev", "wlan0")
+
+        check = subprocess.run([
+            binary, "--check-config", "--dns-server", "198.51.100.2",
+        ], capture_output=True, text=True, timeout=10)
+        assert check.returncode == 0, check.stdout + check.stderr
+        document = json.loads(check.stdout)
+        assert document["configured_interfaces"] == ["usb0", "wlan0"]
+        assert document["route_ready"] is True
+        reports = {report["name"]: report for report in document["interfaces"]}
+        assert reports["usb0"]["ready"] is True
+        assert reports["usb0"]["default_route"] is False
+        assert reports["wlan0"]["ready"] is True
+        assert reports["wlan0"]["default_route"] is True
+
+        proxy = subprocess.Popen([
+            binary, "--dns-server", "198.51.100.2",
+            "--listen", "127.0.0.1:0", "--status-listen", "127.0.0.1:0",
+        ], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        listening = json.loads(proxy.stdout.readline())
+        assert listening["event"] == "listening"
+        status_port = int(listening["status_addr"].rsplit(":", 1)[1])
+        document = status(status_port)
+        assert document["first_ready_interface"] == "usb0"
+        assert document["route_preferred_interface"] == "wlan0"
+        assert document["selected_interface"] == "wlan0"
+        assert document["route_ready"] is True
+        print(json.dumps({
+            "configured_interfaces": ["usb0", "wlan0"],
+            "first_ready_interface": document["first_ready_interface"],
+            "route_preferred_interface": document["route_preferred_interface"],
+            "selected_interface": document["selected_interface"],
+            "route_ready": document["route_ready"],
+        }))
+    finally:
+        stop(proxy)
+        for name in ["usb0", "wlan0"]:
+            subprocess.run(["ip", "link", "del", name], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
 def netns_helper(binary: str, interface: str) -> None:
     if interface == "usb0":
         parent_ip, server_ip = "198.51.100.1", "198.51.100.2"
@@ -460,6 +510,12 @@ class ScourgeProxyTests(unittest.TestCase):
         )
         self.assertEqual(listener.returncode, 2)
         self.assertIn("egress_listener_invalid", listener.stderr)
+        default = subprocess.run(
+            [self.binary, "--check-config"],
+            capture_output=True, text=True, timeout=10,
+        )
+        document = json.loads(default.stdout)
+        self.assertEqual(document["configured_interfaces"], ["usb0", "wlan0"])
 
     def test_missing_interface_fails_closed(self) -> None:
         self.assertTrue(self.binary)
@@ -501,6 +557,22 @@ class ScourgeProxyTests(unittest.TestCase):
                 first.close()
             stop(process)
 
+    def test_default_interfaces_prefer_route_active_interface(self) -> None:
+        self.assertTrue(self.binary)
+        probe = subprocess.run(["unshare", "-rn", "true"], capture_output=True, timeout=10)
+        if probe.returncode != 0:
+            self.skipTest("unprivileged user/network namespaces are unavailable")
+        result = subprocess.run([
+            "unshare", "-rn", "python3", str(HELPER),
+            "--route-helper", self.binary,
+        ], capture_output=True, text=True, timeout=60)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        evidence = json.loads(result.stdout.strip().splitlines()[-1])
+        self.assertEqual(evidence["configured_interfaces"], ["usb0", "wlan0"])
+        self.assertEqual(evidence["first_ready_interface"], "usb0")
+        self.assertEqual(evidence["route_preferred_interface"], "wlan0")
+        self.assertEqual(evidence["selected_interface"], "wlan0")
+
     def test_real_https_dns_and_interface_loss_in_netns(self) -> None:
         self.assertTrue(self.binary)
         probe = subprocess.run(["unshare", "-rn", "true"], capture_output=True, timeout=10)
@@ -527,5 +599,7 @@ if __name__ == "__main__":
         https_server(sys.argv[2], int(sys.argv[3]), Path(sys.argv[4]), Path(sys.argv[5]), Path(sys.argv[6]), Path(sys.argv[7]))
     elif len(sys.argv) > 1 and sys.argv[1] == "--netns-helper":
         netns_helper(sys.argv[2], sys.argv[3])
+    elif len(sys.argv) > 1 and sys.argv[1] == "--route-helper":
+        route_helper(sys.argv[2])
     else:
         unittest.main()

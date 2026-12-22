@@ -2,7 +2,7 @@
 
 TARGET: Ioniq 5 Gen5W_L (Linux), firmware 260128 (EU).
 
-**Status: source-only WIP. Twenty-four Rust unit tests and host/isolated-netns integration tests pass. No managed package, Network app integration, direct-egress firewall, or car validation is claimed.**
+**Status: source-only WIP. Twenty-six Rust unit tests and host/isolated-netns integration tests pass. No managed package, Network app integration, direct-egress firewall, or car validation is claimed.**
 
 ## 1. Purpose
 
@@ -17,7 +17,7 @@ This is a transport boundary, not a transparent firewall. A client that ignores 
 
 ## 2. Interface and DNS policy
 
-The default interface is `usb0`. The exact allowlist is `usb0`, `wlan0`, `wlan1`, and `bnep<number>`. Cellular, loopback, unknown, malformed, duplicate, and case-variant names are rejected.
+The default configured order is `usb0`, then `wlan0`. The exact allowlist is `usb0`, `wlan0`, `wlan1`, and `bnep<number>`. Cellular, loopback, unknown, malformed, duplicate, and case-variant names are rejected. The route table is consulted only to prefer an approved interface that has an active default route; it never widens the allowlist.
 
 Repeat `--interface` or use a comma-separated list for explicit ordered failover:
 
@@ -26,7 +26,7 @@ scourge-proxy --interface wlan0
 scourge-proxy --interface usb0,wlan0
 ```
 
-Failover happens only while establishing DNS and the upstream TCP connection. Once a tunnel is established, the proxy never moves it to another interface. Readiness requires an administratively up interface, a usable non-loopback unicast address, and a successful throwaway `SO_BINDTODEVICE` probe. Carrier/`lower_up` state is reported as information, not as proof of internet reachability; the authoritative enforcement and reachability check is the bound DNS/TCP attempt on each new socket.
+At request time, ready configured interfaces with an active default route from `/proc/net/route` or `/proc/net/ipv6_route` are attempted first while preserving their configured order; if none has a default route, the remaining ready interfaces are still attempted in configured order. Failover happens only while establishing DNS and the upstream TCP connection. Once a tunnel is established, the proxy never moves it to another interface. Readiness requires an administratively up interface, a usable non-loopback unicast address, and a successful throwaway `SO_BINDTODEVICE` probe. Carrier/`lower_up` state and default-route presence are reported as separate fields, not as proof of internet reachability; the authoritative enforcement and reachability check is the bound DNS/TCP attempt on each new socket.
 
 Use `--dns-server IP` one or more times to pin DNS servers. Otherwise the proxy reads `--resolv-conf` (default `/etc/resolv.conf`) when resolution is needed. In both cases, DNS UDP sockets are bound to the same selected interface as the subsequent TCP connection. Loopback, unspecified, multicast, link-local, and otherwise ambiguous DNS servers are refused. A truncated DNS response fails closed; TCP DNS fallback is not implemented in this WIP.
 
@@ -61,7 +61,7 @@ SSH needs a `ProxyCommand` helper that speaks CONNECT or SOCKS5; that helper and
 
 ## 4. Status and errors
 
-`/status` reports configured interface readiness, the selected and last successful interfaces, listener addresses, connection counts, and the last structured error. Per-interface `up`, `lower_up`, `bind_capable`, and `ready` are distinct: `ready` covers administrative state, address usability, and the bind probe, while `lower_up` is informational. Neither field guarantees that a remote service is reachable. Error codes include:
+`/status` reports configured interface readiness, the selected and last successful interfaces, listener addresses, connection counts, and the last structured error. Per-interface `up`, `lower_up`, `bind_capable`, `default_route`, and `ready` are distinct: `ready` covers administrative state, address usability, and the bind probe; `default_route` reports a live default route for that interface; `lower_up` is informational. Top-level `route_ready` indicates a ready interface has a default route, and `selected_interface` prefers the last successful interface, then a ready route-active interface, then the first ready interface. None of these fields guarantees that a remote service is reachable. Error codes include:
 
 - `egress_interface_invalid`, `egress_interface_not_allowed`, and `egress_interface_ambiguous`;
 - `egress_unavailable` and `egress_bind_failed`;
@@ -84,7 +84,8 @@ SCOURGE_PROXY_BIN="$CARGO_TARGET_DIR/debug/scourge-proxy" \
 
 Covered offline and in isolated user/network namespaces:
 
-- exact interface allowlist, ordered failover, invalid/duplicate names, listener validation, and rejection of noncanonical public policy fields;
+- exact interface allowlist, default `usb0,wlan0` order, route-table preference for configured interfaces, invalid/duplicate names, listener validation, and rejection of noncanonical public policy fields;
+- IPv4 and IPv6 route-table parsing for active default routes, plus isolated-netns status selection when only `wlan0` has a default route;
 - DNS wire encoding, compressed and AAAA answers, transaction mismatch, truncation, pointer bounds/cycles, question mismatch, and `resolv.conf` validation;
 - HTTP authority and SOCKS5 domain/IPv4/IPv6 parsing, authentication/command refusal, and destination refusal including loopback, private, link-local, multicast, carrier-grade NAT, benchmarking, and other restricted ranges;
 - missing-interface `/status`, `--check-config` exit codes, connection-limit rejection, and handshake deadline behavior;

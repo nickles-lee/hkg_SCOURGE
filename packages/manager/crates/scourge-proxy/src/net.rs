@@ -21,6 +21,7 @@ pub struct InterfaceReport {
     pub up: bool,
     pub lower_up: bool,
     pub bind_capable: bool,
+    pub default_route: bool,
     pub ready: bool,
     pub addresses: Vec<IpAddr>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -96,6 +97,7 @@ pub fn interface_report(name: &str) -> InterfaceReport {
                 up,
                 lower_up,
                 bind_capable,
+                default_route: active_default_route(name),
                 ready,
                 addresses,
                 error,
@@ -107,6 +109,7 @@ pub fn interface_report(name: &str) -> InterfaceReport {
             up: false,
             lower_up: false,
             bind_capable: false,
+            default_route: false,
             ready: false,
             addresses: Vec::new(),
             error: Some(EgressError::for_interface(
@@ -121,6 +124,7 @@ pub fn interface_report(name: &str) -> InterfaceReport {
             up: false,
             lower_up: false,
             bind_capable: false,
+            default_route: false,
             ready: false,
             addresses: Vec::new(),
             error: Some(EgressError::for_interface(
@@ -142,6 +146,67 @@ pub fn ensure_ready(name: &str) -> Result<InterfaceReport, EgressError> {
             EgressError::for_interface("egress_unavailable", name, "interface is not ready")
         }))
     }
+}
+
+fn route_flag_up(flags: &str) -> bool {
+    u32::from_str_radix(flags, 16)
+        .map(|value| value & 1 != 0)
+        .unwrap_or(false)
+}
+
+pub fn ipv4_default_route_for(interface: &str, table: &str) -> bool {
+    table.lines().any(|line| {
+        let fields: Vec<&str> = line.split_whitespace().collect();
+        fields.len() >= 8
+            && fields[0] == interface
+            && fields[1] == "00000000"
+            && fields[7] == "00000000"
+            && route_flag_up(fields[3])
+    })
+}
+
+pub fn ipv6_default_route_for(interface: &str, table: &str) -> bool {
+    table.lines().any(|line| {
+        let fields: Vec<&str> = line.split_whitespace().collect();
+        fields.len() >= 10
+            && fields[9] == interface
+            && fields[0] == "00000000000000000000000000000000"
+            && fields[1] == "00"
+            && route_flag_up(fields[8])
+    })
+}
+
+pub fn active_default_route(interface: &str) -> bool {
+    let ipv4 = std::fs::read_to_string("/proc/net/route")
+        .map(|table| ipv4_default_route_for(interface, &table))
+        .unwrap_or(false);
+    if ipv4 {
+        return true;
+    }
+    std::fs::read_to_string("/proc/net/ipv6_route")
+        .map(|table| ipv6_default_route_for(interface, &table))
+        .unwrap_or(false)
+}
+
+fn route_preference_order_by<F>(interfaces: &[String], mut has_route: F) -> Vec<String>
+where
+    F: FnMut(&str) -> bool,
+{
+    let mut preferred = Vec::new();
+    let mut remaining = Vec::new();
+    for interface in interfaces {
+        if has_route(interface) {
+            preferred.push(interface.clone());
+        } else {
+            remaining.push(interface.clone());
+        }
+    }
+    preferred.extend(remaining);
+    preferred
+}
+
+pub fn route_preference_order(interfaces: &[String]) -> Vec<String> {
+    route_preference_order_by(interfaces, active_default_route)
 }
 
 fn interface_addresses(name: &str) -> std::io::Result<(bool, bool, Vec<IpAddr>)> {
@@ -749,6 +814,42 @@ mod tests {
         for ip in ["10.55.0.2", "192.0.2.2", "2001:db8::1"] {
             assert!(usable_interface_address(ip.parse().unwrap()), "rejected {ip}");
         }
+    }
+
+    #[test]
+    fn route_tables_detect_only_up_default_routes_for_approved_interfaces() {
+        let ipv4 = "\
+Iface\tDestination\tGateway\tFlags\tRefCnt\tUse\tMetric\tMask\tMTU\tWindow\tIRTT
+usb0\t00000000\t0101550A\t0003\t0\t0\t0\t00000000\t0\t0\t0
+wlan0\t0000A8C0\t00000000\t0001\t0\t0\t100\t00FFFFFF\t0\t0\t0
+";
+        assert!(ipv4_default_route_for("usb0", ipv4));
+        assert!(!ipv4_default_route_for("wlan0", ipv4));
+        assert!(!ipv4_default_route_for(
+            "wlan0",
+            "wlan0\t00000000\t010100C0\t0002\t0\t0\t0\t00000000\t0\t0\t0\n"
+        ));
+
+        let ipv6 = "\
+00000000000000000000000000000000 00 00000000000000000000000000000000 00 00000000000000000000000000000000 00000400 00000001 00000000 00000001 wlan0
+00000000000000000000000000000000 00 00000000000000000000000000000000 00 00000000000000000000000000000000 ffffffff 00000001 00000000 00200200 lo
+";
+        assert!(ipv6_default_route_for("wlan0", ipv6));
+        assert!(!ipv6_default_route_for("usb0", ipv6));
+        assert!(!ipv6_default_route_for("lo", ipv6));
+    }
+
+    #[test]
+    fn route_preference_preserves_configured_order_within_groups() {
+        let interfaces = vec![
+            "usb0".to_string(),
+            "wlan0".to_string(),
+            "wlan1".to_string(),
+        ];
+        let ordered = route_preference_order_by(&interfaces, |name| name == "wlan1");
+        assert_eq!(ordered, vec!["wlan1", "usb0", "wlan0"]);
+        let ordered = route_preference_order_by(&interfaces, |_| false);
+        assert_eq!(ordered, interfaces);
     }
 
     #[test]

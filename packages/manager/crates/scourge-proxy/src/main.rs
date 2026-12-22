@@ -148,7 +148,9 @@ fn print_help() {
          --check-config         Print policy/interface status without opening listeners
 
          Interface names are limited to usb0, wlan0, wlan1 and bnep<number>.
-         The default is usb0. No system default route or environment proxy is used."
+         The default order is usb0,wlan0; interfaces with an active default route
+         are preferred, then failed attempts fall back in configured order.
+         No environment proxy is used."
     );
 }
 
@@ -172,11 +174,15 @@ fn run() -> Result<i32, (EgressError, i32)> {
             .map(|name| interface_report(name))
             .collect();
         let ready = interfaces.iter().any(|report| report.ready);
+        let route_ready = interfaces
+            .iter()
+            .any(|report| report.ready && report.default_route);
         let document = json!({
             "schema": 1,
             "service": "scourge-proxy",
             "validation": "WIP",
             "ready": ready,
+            "route_ready": route_ready,
             "configured_interfaces": policy.interfaces,
             "dns_servers": policy.dns_servers,
             "resolv_conf": policy.resolv_conf,

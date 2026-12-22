@@ -1,13 +1,14 @@
 // SPDX-FileCopyrightText: 2026 The SCOURGE Project contributors
 // SPDX-License-Identifier: AGPL-3.0-only
-//! Explicit egress interface policy. No default-route discovery is performed.
+//! Explicit egress interface policy. The route table may order approved
+//! interfaces but can never add an interface outside the allowlist.
 
 use serde::Serialize;
 use std::fmt;
 use std::net::IpAddr;
 use std::path::PathBuf;
 
-pub const DEFAULT_INTERFACE: &str = "usb0";
+pub const DEFAULT_INTERFACES: &[&str] = &["usb0", "wlan0"];
 pub const DEFAULT_RESOLV_CONF: &str = "/etc/resolv.conf";
 pub const MAX_INTERFACES: usize = 8;
 
@@ -112,7 +113,7 @@ pub fn parse_interfaces(values: &[String]) -> Result<Vec<String>, EgressError> {
         }
     }
     if interfaces.is_empty() {
-        interfaces.push(DEFAULT_INTERFACE.to_string());
+        interfaces.extend(DEFAULT_INTERFACES.iter().map(|name| (*name).to_string()));
     }
     Ok(interfaces)
 }
@@ -178,8 +179,8 @@ mod tests {
     }
 
     #[test]
-    fn defaults_to_usb0() {
-        assert_eq!(parse_interfaces(&[]).unwrap(), vec!["usb0"]);
+    fn defaults_to_usb0_then_wlan0() {
+        assert_eq!(parse_interfaces(&[]).unwrap(), vec!["usb0", "wlan0"]);
     }
 
     #[test]
