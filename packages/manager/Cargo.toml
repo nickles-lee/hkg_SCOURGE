@@ -6,6 +6,7 @@ members = [
     "crates/scourged",
     "crates/scourge-micomd",
     "crates/scourge-logd",
+    "crates/scourge-proxy",
     "crates/scourge-term",
 ]
 resolver = "2"

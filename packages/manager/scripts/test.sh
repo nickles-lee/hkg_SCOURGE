@@ -18,6 +18,9 @@ cd "$HERE"
 # two shipped schemas honest even when only the filtered Rust subset ran.
 python3 "$HERE/tests/test_contract_schema.py"
 if [ "$#" -eq 0 ]; then
+    "$CARGO" build -p scourge-proxy --locked >/dev/null
+    SCOURGE_PROXY_BIN="$CARGO_TARGET_DIR/debug/scourge-proxy" \
+        python3 "$HERE/tests/test_scourge_proxy.py"
     sh tests/test_gates_parity.sh
     # The source client is a CLI surface, so it gets a real-binary test too.
     "$CARGO" build -p scourged --bins --locked >/dev/null
