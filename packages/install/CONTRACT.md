@@ -34,6 +34,7 @@ packages/sigless/
   tests/test_apply_smack.py         DeSMACK applier tests
 tools/vm/scenarios/
   foreign-sinon.json
+  foreign-eris.json
   foreign-usb2root.json
   foreign-ndg.json
   foreign-native.json
@@ -48,7 +49,7 @@ tools/vm/tests/test_foreign_install.py
 
 ```
 run_stuff.sh                        native SCOURGE wrapper -> payload/install/scourge-bootstrap.sh
-payload.sh                          SINON wrapper -> payload/install/scourge-bootstrap.sh
+payload.sh                          SINON/ERIS wrapper -> payload/install/scourge-bootstrap.sh
 launchers/usb2root-payload.sh       helper with scourge_start() for usb2root poc.sh payload()
 README.txt
 manifest.md5                        md5 of every file under payload/
@@ -84,7 +85,7 @@ manifest.md5)`; a missing manifest is a stop. If the manifest is absent but
 ## `scourge-bootstrap.sh` interface
 
 CLI: `scourge-bootstrap.sh [--action install|verify|uninstall]
-[--scope minimal|additive] [--platform auto|native|sinon|usb2root|ndg|unknown]
+[--scope minimal|additive] [--platform auto|native|sinon|eris|usb2root|ndg|unknown]
 [--payload DIR] [--result FILE] [--dry-run] [--help]`
 
 Defaults/env:
@@ -111,9 +112,13 @@ Defaults/env:
    `$FS/etc/systemd/system/initial-root-failsafe.service` exists.
 3. `sinon`: `$FS/etc/systemd/system/sinon.service` or
    `$FS/app/share/sinon/sinon` exists (from SINON installer source).
-4. `usb2root`: `$RW_BASE/om/boot.sh` or `$RW_BASE/om` exists (usb2root's
+4. `eris`: `$FS/etc/systemd/system/eris.service` or
+   `$FS/app/share/eris/eris` exists (from ERIS installer source; shares the
+   root-level `payload.sh` entry contract with SINON, with `# ERIS SMACK
+   OVERRIDE` + `bringup-switch` treated as permissive verify-only).
+5. `usb2root`: `$RW_BASE/om/boot.sh` or `$RW_BASE/om` exists (usb2root's
    bootstrap copies `poc.sh` to `/rw_data/om/boot.sh`).
-5. NDG markers (coexistence only): `$FS/tmp/.ndg_car.conf`,
+6. NDG markers (coexistence only): `$FS/tmp/.ndg_car.conf`,
    `$FS/tmp/.ndg_settings.conf`, or `NDG_LAUNCHER` env. If **only** NDG
    markers are present → platform `ndg`, write `status=FAIL`,
    `error=ndg-coexistence-only`, exit 1, **write nothing**. If an underlying
@@ -137,10 +142,11 @@ Defaults/env:
   Preflight covers both sigless and DeSMACK read-only before any target write
   (no target state dir created; no manager invocation; no Park/vehicle.json
   requirement or `SCOURGE_ASSUME_PARKED` bypass). If SMACK is already
-  permissive via SINON (`$FS/etc/smack_setup.sh` contains
-  `# SINON SMACK OVERRIDE` and `bringup-switch`), DeSMACK is verify-only
-  (`desmack=sinon-permissive-verify-only`, `sigfree=verify-only`) and no SMACK
-  write happens. Otherwise `apply_smack.sh --table "$PAYLOAD_DIR/sigless/smack_table.tsv"
+  permissive via SINON or ERIS (`$FS/etc/smack_setup.sh` contains
+  `# SINON SMACK OVERRIDE` / `# ERIS SMACK OVERRIDE` and `bringup-switch`),
+  DeSMACK is verify-only (`desmack=sinon-permissive-verify-only` /
+  `eris-permissive-verify-only`, `sigfree=verify-only`) and no SMACK write
+  happens. Otherwise `apply_smack.sh --table "$PAYLOAD_DIR/sigless/smack_table.tsv"
   --fs-root "$FS_ROOT"` validates provisioned stock hash/anchors/flag content
   read-only, and `--apply` performs the replacements + creates
   `/etc/smack_permissive` (flag-state valid anchors are verify-only:
@@ -173,7 +179,7 @@ Defaults/env:
 ```
 status=OK|FAIL
 action=install|verify|uninstall|dry-run
-platform=native|sinon|usb2root|ndg|unknown
+platform=native|sinon|eris|usb2root|ndg|unknown
 scope=minimal|additive
 coexistence=none|ndg
 tier_c=OK|FAIL
@@ -182,7 +188,7 @@ networking=OK|skipped-ndg-conflict|skipped-by-scope|FAIL
 run_stuff_loader=OK|FAIL|skipped
 sigless=OK|FAIL|skipped-by-scope
 sigfree=OK|verify-only|skipped-by-scope|FAIL
-desmack=OK|already-permissive|sinon-permissive-verify-only|skipped-by-scope|FAIL
+desmack=OK|already-permissive|sinon-permissive-verify-only|eris-permissive-verify-only|skipped-by-scope|FAIL
 warnings=...
 error=...
 ```
@@ -253,7 +259,7 @@ vendor rootfs has no `python3`; the bootstrap must call `apply_patch.sh`.
 
 ## VM scenarios (`tools/vm`)
 
-- Register `foreign-sinon`, `foreign-usb2root`, `foreign-ndg`,
+- Register `foreign-sinon`, `foreign-eris`, `foreign-usb2root`, `foreign-ndg`,
   `foreign-native`, `foreign-unknown`, `foreign-ndg-overlay` and
   `foreign-desmack` in `SCENARIO_NAMES` (`tools/vm/harness/config.py`) and
   dispatch them to `probes/foreign-install.sh` with

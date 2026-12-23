@@ -2,7 +2,8 @@
 
 **Status: Phase 0 desk research only. No hardware/car verification yet.**
 Sources were read from the public projects (SINON: gitlab.com/lu.cy/sinon,
-GPL-3.0-only; NDG: github.com/cohaolain/ndg, GPL-3.0-or-later; usb2root:
+GPL-3.0-only; ERIS: gitlab.com/lu.cy/eris, GPL-3.0-only; NDG:
+github.com/cohaolain/ndg, GPL-3.0-or-later; usb2root:
 github.com/CloudPapi/gen5w-s5w_l-usb2root, no license) in a local read-only
 checkout outside this repo. No code or binaries from those projects are
 vendored or copied; only the contract-level facts below are recorded (same
@@ -39,6 +40,42 @@ Contract facts from its installer/runtime source:
 **Needs car (Phase 0 spike):** whether `/etc/systemd/system` and `/app` writes
 from a root `payload.sh` survive reboot and SINON reinstall/update; real
 mount table and remount needs; timing of the payload runner; whether SINON's
+SMACK override is active for a payload run and after reboot.
+
+## ERIS (legacy update-path jailbreak)
+
+Contract facts from its installer/runtime source:
+
+- ERIS (Embedded Runtime Installation Software) is the legacy-update-path
+  sister project of SINON and is built on the public usb2root exploit
+  (credit to Hurtigfyr/CloudPapi). Its builder encrypts the installer into a
+  `VarUpgrade` using an owner-supplied TE2 xcryption key; the user confirms
+  the `Install ERIS?` popup and the unit reboots.
+- Installed files: `/app/share/eris/eris` (runtime, mode 0755),
+  `/etc/systemd/system/eris.service`, and the enable symlink
+  `/etc/systemd/system/multi-user.target.wants/eris.service` →
+  `../eris.service`.
+- `eris.service`: `After=smack-setup.service`, `ExecStart=/app/share/eris/eris`,
+  `Restart=on-failure`, `WantedBy=multi-user.target`.
+- Runtime scans mounted media every 500 ms and runs root-level `payload.sh`
+  as `/bin/sh <mount>/payload.sh` with the mount as working directory (same
+  entry contract as SINON). It writes `ERIS.log` on the stick; `.force-payload`
+  forces a re-run and `recover.sh` is preferred during a 30 s recovery window
+  keyed by `/var/volatile/.eris-recovery-checked`.
+- SMACK override: its installer edits `/etc/smack_setup.sh` with the
+  `# ERIS SMACK OVERRIDE` marker, disables the onlycap write and inserts
+  `bringup-switch=1` + `return 0` in `check_label_final()` (same shape as
+  SINON, different marker). It does **not** create `/etc/smack_permissive`.
+- Detection markers used by our installer: `/etc/systemd/system/eris.service`
+  or `/app/share/eris/eris`.
+- Interop: our existing root-level `payload.sh` wrapper covers SINON and
+  ERIS; the bootstrap detects ERIS separately (`platform=eris`) and treats
+  its SMACK override as permissive verify-only
+  (`desmack=eris-permissive-verify-only`, `sigfree=verify-only`).
+
+**Needs car (Phase 0 spike):** whether `/etc/systemd/system` and `/app` writes
+from a root `payload.sh` survive reboot and an ERIS reinstall/update; real
+remount behaviour on legacy cars; timing of the payload runner; whether ERIS's
 SMACK override is active for a payload run and after reboot.
 
 ## usb2root (non-UNECE `VarUpgrade`/TER path)

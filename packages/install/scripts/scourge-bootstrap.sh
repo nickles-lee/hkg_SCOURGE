@@ -1,8 +1,12 @@
 #!/bin/sh
 # SPDX-FileCopyrightText: 2026 The SCOURGE Project contributors
 # SPDX-License-Identifier: AGPL-3.0-only
-# TARGET: Gen5W_L head units rooted by SINON, usb2root or the native SCOURGE
-# failsafe; NDG states are detected for coexistence only (docs/40, issue #20).
+# TARGET: Gen5W_L head units rooted by SINON, ERIS, usb2root or the native
+# SCOURGE failsafe; NDG states are detected for coexistence only (docs/40,
+# issue #20). ERIS (gitlab.com/lu.cy/eris, GPL-3.0-only) is the legacy
+# update-path sister project of SINON built on the usb2root exploit; its
+# payload.sh entry contract and SMACK override shape match SINON's with the
+# # ERIS SMACK OVERRIDE marker.
 #
 # scourge-bootstrap.sh — single idempotent entry point that installs the
 # SCOURGE minimal set on a foreign-rooted Gen5W_L car.  Implements
@@ -47,7 +51,7 @@ usage() {
     cat <<EOF
 usage: scourge-bootstrap.sh [--action install|verify|uninstall]
        [--scope minimal|additive]
-       [--platform auto|native|sinon|usb2root|ndg|unknown]
+       [--platform auto|native|sinon|eris|usb2root|ndg|unknown]
        [--payload DIR] [--result FILE] [--dry-run] [--help]
 WIP issue #20 cross-jailbreak installer — offline/host + VM fixture
 validation only; NOT car-validated.  See packages/install/CONTRACT.md.
@@ -86,7 +90,7 @@ while [ $# -gt 0 ]; do
 done
 case $ACTION in install|verify|uninstall) ;; *) echo "scourge-bootstrap: bad --action: $ACTION" >&2; exit 2 ;; esac
 case $SCOPE in minimal|additive) ;; *) echo "scourge-bootstrap: bad --scope: $SCOPE" >&2; exit 2 ;; esac
-case $PLATFORM_OPT in auto|native|sinon|usb2root|ndg|unknown) ;; *) echo "scourge-bootstrap: bad --platform: $PLATFORM_OPT" >&2; exit 2 ;; esac
+case $PLATFORM_OPT in auto|native|sinon|eris|usb2root|ndg|unknown) ;; *) echo "scourge-bootstrap: bad --platform: $PLATFORM_OPT" >&2; exit 2 ;; esac
 if [ "$DRY_RUN" = 1 ]; then
     if [ "$ACTION" != install ]; then
         echo "scourge-bootstrap: --dry-run only applies to --action install" >&2
@@ -240,6 +244,9 @@ detect() {
     elif [ -f "$(fs_path /etc/systemd/system/sinon.service)" ] || \
          [ -f "$(fs_path /app/share/sinon/sinon)" ]; then
         R_PLATFORM=sinon
+    elif [ -f "$(fs_path /etc/systemd/system/eris.service)" ] || \
+         [ -f "$(fs_path /app/share/eris/eris)" ]; then
+        R_PLATFORM=eris
     elif [ -e "$RW_BASE/om/boot.sh" ] || [ -e "$RW_BASE/om" ]; then
         R_PLATFORM=usb2root
     else
@@ -268,7 +275,7 @@ refuse_if_undetectable() {
             die ndg-coexistence-only "NDG markers with no underlying jailbreak; coexistence only (docs/40 §2.3) — no target writes"
             ;;
         unknown)
-            die unknown-platform "no native/SINON/usb2root/NDG markers found — no target writes"
+            die unknown-platform "no native/SINON/ERIS/usb2root/NDG markers found — no target writes"
             ;;
     esac
 }
@@ -370,8 +377,10 @@ detail=$(ap_kv detail)"
     # Accept exit 0 with status already-permissive|would-apply|applied; map
     # applier FAIL errors to desmack-preflight-* with detail.  Purely
     # read-only — no target writes, no manager state, no Park dependency.
+    # SINON and ERIS roots are already permissive (verify-only): the applier
+    # is never run for them and smack_setup.sh is never written.
     smack_permissive_state
-    if [ "$SMACK_STATE" != sinon ]; then
+    if [ "$SMACK_STATE" != sinon ] && [ "$SMACK_STATE" != eris ]; then
         [ -f "$SMACK_APPLIER" ] || \
             die desmack-preflight-missing "no on-unit smack applier at $SMACK_APPLIER"
         [ -f "$SMACK_TABLE" ] || \
@@ -411,6 +420,13 @@ smack_permissive_state() {
     if [ -f "$setup" ] && grep -q '# SINON SMACK OVERRIDE' "$setup" 2>/dev/null && \
        grep -q 'bringup-switch' "$setup" 2>/dev/null; then
         SMACK_STATE=sinon
+        return 0
+    fi
+    # ERIS state: same override shape as SINON with the ERIS marker
+    # (# ERIS SMACK OVERRIDE + bringup-switch); checked independently.
+    if [ -f "$setup" ] && grep -q '# ERIS SMACK OVERRIDE' "$setup" 2>/dev/null && \
+       grep -q 'bringup-switch' "$setup" 2>/dev/null; then
+        SMACK_STATE=eris
         return 0
     fi
     # Flag state requires the flag file AND the full /etc/smack_permissive
@@ -556,7 +572,7 @@ tier_b_satisfied() {
     done
     smack_permissive_state
     case $SMACK_STATE in
-        sinon)
+        sinon|eris)
             # smack_permissive_state already requires the override marker AND
             # bringup-switch in the actual file (review finding B).
             return 0
@@ -603,6 +619,7 @@ action_install() {
             smack_permissive_state
             case $SMACK_STATE in
                 sinon) R_DESMACK=sinon-permissive-verify-only; R_SIGFREE=verify-only ;;
+                eris)  R_DESMACK=eris-permissive-verify-only; R_SIGFREE=verify-only ;;
                 flag)  R_DESMACK=already-permissive; R_SIGFREE=verify-only ;;
                 *)     R_DESMACK=pending; R_SIGFREE=pending ;;
             esac
@@ -628,6 +645,7 @@ action_install() {
             smack_permissive_state
             case $SMACK_STATE in
                 sinon) R_DESMACK=sinon-permissive-verify-only; R_SIGFREE=verify-only ;;
+                eris)  R_DESMACK=eris-permissive-verify-only; R_SIGFREE=verify-only ;;
                 flag)  R_DESMACK=already-permissive; R_SIGFREE=verify-only ;;
                 *)     R_DESMACK=OK; R_SIGFREE=OK ;;
             esac
@@ -647,6 +665,10 @@ action_install() {
             R_DESMACK=sinon-permissive-verify-only
             R_SIGFREE=verify-only
             log "desmack: SINON override+bringup-switch present; verify-only"
+        elif [ "$SMACK_STATE" = eris ]; then
+            R_DESMACK=eris-permissive-verify-only
+            R_SIGFREE=verify-only
+            log "desmack: ERIS override+bringup-switch present; verify-only"
         else
             run_smack apply
             if [ $SMACK_RC -ne 0 ]; then
@@ -810,16 +832,23 @@ verify_sigless() {
 
 verify_desmack() {
     # Never trust the receipt and never accept shallow substrings (review
-    # finding C, third review): the SINON state requires the override marker
-    # AND bringup-switch in the actual file; every other state must pass the
-    # read-only shell applier with status already-permissive.  No manager
-    # calls.
+    # finding C, third review): the SINON/ERIS states require the override
+    # marker AND bringup-switch in the actual file; every other state must
+    # pass the read-only shell applier with status already-permissive.
+    # No manager calls.
     smack_permissive_state
-    if [ "$SMACK_STATE" = sinon ]; then
-        R_DESMACK=sinon-permissive-verify-only
-        R_SIGFREE=verify-only
-        return 0
-    fi
+    case $SMACK_STATE in
+        sinon)
+            R_DESMACK=sinon-permissive-verify-only
+            R_SIGFREE=verify-only
+            return 0
+            ;;
+        eris)
+            R_DESMACK=eris-permissive-verify-only
+            R_SIGFREE=verify-only
+            return 0
+            ;;
+    esac
     if [ ! -f "$SMACK_APPLIER" ] || [ ! -f "$SMACK_TABLE" ]; then
         R_DESMACK=FAIL
         R_SIGFREE=FAIL

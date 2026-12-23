@@ -39,6 +39,7 @@ with `scourge-pkg` like a native SCOURGE car:
 |---|---|---|---|
 | `native` | `/etc/initial_root/run_stuff_loader.sh` or `/etc/systemd/system/initial-root-failsafe.service` | `run_stuff.sh` (USB automount / failsafe loader) | existing SCOURGE failsafe (docs/06) |
 | `sinon` | `/etc/systemd/system/sinon.service` or `/app/share/sinon/sinon` | `payload.sh` (SINON runs root-level `payload.sh` as root) | SINON — gitlab.com/lu.cy/sinon (GPL-3.0-only), docs/40 §2.1, docs/PLATFORM-CONTRACTS.md |
+| `eris` | `/etc/systemd/system/eris.service` or `/app/share/eris/eris` | `payload.sh` (ERIS runs root-level `payload.sh` as `/bin/sh <mount>/payload.sh` with the mount as cwd — same entry contract as SINON) | ERIS — gitlab.com/lu.cy/eris (GPL-3.0-only), legacy update-path sister project of SINON built on the usb2root exploit |
 | `usb2root` | `/rw_data/om/boot.sh` or `/rw_data/om` | `launchers/usb2root-payload.sh` — source from poc.sh `payload()`, call `scourge_start <stick>` | usb2root — github.com/CloudPapi/gen5w-s5w_l-usb2root (no license, reference-only per docs/13), docs/40 §2.2 |
 | `ndg` | `/tmp/.ndg_car.conf`, `/tmp/.ndg_settings.conf`, or `NDG_LAUNCHER` env | none — coexistence only | NDG — github.com/cohaolain/ndg (GPL-3.0-or-later), docs/40 §2.3 |
 | `unknown` | none of the above | — | refuse: `error=unknown-platform`, no target writes |
@@ -74,11 +75,16 @@ Tier B components report `skipped-by-scope`.
 
 DeSMACK: SMACK state is detected from the actual files — SINON state
 requires BOTH `# SINON SMACK OVERRIDE` and `bringup-switch` in
-`/etc/smack_setup.sh`; flag state requires the `/etc/smack_permissive`
+`/etc/smack_setup.sh`; ERIS state requires `# ERIS SMACK OVERRIDE` +
+`bringup-switch` (same override shape, different marker); flag state
+requires the `/etc/smack_permissive`
 file AND the full `/etc/smack_permissive` anchor path in `smack_setup.sh`
 (a bare `smack_permissive` substring, e.g. in a comment, does not count).
 For the SINON state DeSMACK is verify-only
-(`desmack=sinon-permissive-verify-only`, `sigfree=verify-only`). For every
+(`desmack=sinon-permissive-verify-only`, `sigfree=verify-only`); for the
+ERIS state likewise (`desmack=eris-permissive-verify-only`,
+`sigfree=verify-only`) — the smack applier is never run and
+`smack_setup.sh` is never written for either. For every
 other state the bootstrap uses the hash-dispatched POSIX-sh DeSMACK
 applier `payload/sigless/apply_smack.sh` with the generated table
 `payload/sigless/smack_table.tsv` (built from `update_gates.json` at
@@ -91,7 +97,7 @@ desmack-unprovisioned / malformed-table / read-error / write-error). The
 install runs `--apply`: `already-permissive` →
 `desmack=already-permissive`, `sigfree=verify-only`; `applied` →
 `desmack=OK`, `sigfree=OK`. The Tier B preflight runs the applier
-read-only for every non-SINON state and requires exit 0 with status
+read-only for every non-SINON/ERIS state and requires exit 0 with status
 `already-permissive|would-apply|applied`; applier FAILs map to
 `error=desmack-preflight-<error>` (e.g. `-unknown-smack`,
 `-unknown-flag`, `-unprovisioned`) with detail — all before any target
@@ -117,7 +123,7 @@ packages/install/
     build_vm_payload.sh       assemble out/vm payload for tools/vm
   launchers/
     run_stuff.sh              native wrapper -> payload/install/scourge-bootstrap.sh
-    payload.sh                SINON wrapper -> payload/install/scourge-bootstrap.sh
+    payload.sh                SINON/ERIS wrapper -> payload/install/scourge-bootstrap.sh
     usb2root-payload.sh       scourge_start() helper for usb2root poc.sh
   tests/
     test_bootstrap.sh         host fixture tests (POSIX sh)
@@ -225,12 +231,14 @@ generated table). The VM lane regenerates the table from the fixture gates.
 
 ## Usage (on the target)
 
-Entry points: `run_stuff.sh` (native automount), `payload.sh` (SINON),
+Entry points: `run_stuff.sh` (native automount), `payload.sh` (SINON/ERIS
+payload runner — both run root-level `payload.sh` as
+`/bin/sh <mount>/payload.sh` with the mount as cwd),
 `launchers/usb2root-payload.sh` (usb2root `scourge_start`), or directly:
 
 ```sh
 sh payload/install/scourge-bootstrap.sh [--action install|verify|uninstall]
-    [--scope minimal|additive] [--platform auto|native|sinon|usb2root|ndg|unknown]
+    [--scope minimal|additive] [--platform auto|native|sinon|eris|usb2root|ndg|unknown]
     [--payload DIR] [--result FILE] [--dry-run] [--help]
 ```
 
@@ -247,7 +255,7 @@ Environment (defaults per CONTRACT.md): `SCOURGE_FS_ROOT` (/),
 Flow (`install`): verify manifest → detect platform → require payload
 `update_gates.json` (`error=gates-missing` before any write) → preflight
 Tier B read-only (four sigless kinds PLUS DeSMACK coverage: the read-only
-shell smack applier against `smack_table.tsv` for every non-SINON state —
+shell smack applier against `smack_table.tsv` for every non-SINON/ERIS state —
 `error=desmack-preflight-*` before any target write, purely read-only) →
 remount rw if needed (skipped when `SCOURGE_NO_REMOUNT=1` or
 `SCOURGE_FS_ROOT!=/`; restored ro via trap) → **DeSMACK first** (shell
@@ -263,7 +271,7 @@ reconciled by the coordinator.) `--dry-run` stops after preflight and
 writes only the result (the read-only smack applier writes nothing).
 A second `install` on an already-installed root reports `action=noop`
 only when Tier C matches the payload, all four sigless kinds are patched,
-and — for non-SINON SMACK states — the read-only shell applier reports
+and — for non-SINON/ERIS SMACK states — the read-only shell applier reports
 `already-permissive`; the receipt is never trusted for DeSMACK, so a
 deleted flag or reverted `smack_setup.sh` makes the install repair
 instead of noop.
@@ -282,8 +290,8 @@ place). Verify never accepts missing networking files as OK: unless
 `coexistence=ndg` (then `networking=skipped-ndg-conflict`), wifi_daemon,
 dropbearmulti and wifi-daemon.service must be present and match the payload,
 else `networking=FAIL` and `status=FAIL`. Verify also never trusts the
-receipt for DeSMACK and never accepts shallow substrings: the SINON state
-requires the override marker AND `bringup-switch` in the actual
+receipt for DeSMACK and never accepts shallow substrings: the SINON/ERIS
+state requires the override marker AND `bringup-switch` in the actual
 `smack_setup.sh`; every other state requires the read-only shell smack
 applier to report `already-permissive` (→ `desmack=already-permissive`,
 `sigfree=verify-only`), otherwise `desmack=FAIL`/`sigfree=FAIL` and
@@ -308,8 +316,8 @@ sh packages/install/tests/test_bootstrap.sh     # host fixture checks
 ```
 
 POSIX sh, no root, no network, no OEM bytes. Covers: detection
-(native/sinon/usb2root/ndg/unknown/override/env-marker), dry-run writes
-nothing, minimal install on sinon + native (both SMACK-permissive markers and
+(native/sinon/eris/usb2root/ndg/unknown/override/env-marker), dry-run writes
+nothing, minimal install on sinon + eris + native (all SMACK-permissive markers and
 the shell smack applier apply path with no manager invocation and no
 vehicle.json), idempotent
 re-install (`action=noop`), verify, uninstall (Tier C removed, Tier B + user
@@ -333,18 +341,19 @@ apply_smack.sh) when present. All shell scripts also pass `sh -n`.
 
 ## Validation evidence (WIP)
 
-- Host fixture suite: `sh packages/install/tests/test_bootstrap.sh` (287
+- Host fixture suite: `sh packages/install/tests/test_bootstrap.sh` (322
   checks) and the sigless suites (44 tests, 1 host-permission skip for real
   `security.SMACK64`) pass.
 - VM lab (vendor-kernel research profile, fixture-state synthetic roots —
   not a car test, no policy claim): `tools/vm` scenarios `foreign-sinon`,
-  `foreign-usb2root`, `foreign-native`, `foreign-ndg`, `foreign-unknown`,
-  `foreign-ndg-overlay`, `foreign-desmack` all PASS (2026-12-23; run IDs
-  1797984734754695916, 1797984743212465450, 1797984751691758167,
-  1797984760248015429, 1797984767582595230, 1797984774968866295,
-  1797984782987016634). They exercise the real bootstrap and shell appliers
-  against synthetic post-jailbreak states; real SINON/usb2root runtime
-  behavior remains unproven. DeSMACK is the real on-unit shell applier
+  `foreign-eris`, `foreign-usb2root`, `foreign-native`, `foreign-ndg`,
+  `foreign-unknown`, `foreign-ndg-overlay`, `foreign-desmack` all PASS
+  (2026-12-23; run IDs 1798041428654124290, 1798041437045466699,
+  1798041445436434956, 1798041453907444943, 1798041462422415720,
+  1798041469828199519, 1798041477277384178, 1798041485387399083). They
+  exercise the real bootstrap and shell appliers against synthetic
+  post-jailbreak states; real SINON/ERIS/usb2root runtime behavior remains
+  unproven. DeSMACK is the real on-unit shell applier
   (`apply_smack.sh` + generated `smack_table.tsv`) against fixture gates;
   manager binaries in the VM payload are fixture stubs (the bootstrap does
   not call manager `apply-builtin sigfree`).
@@ -354,6 +363,12 @@ apply_smack.sh) when present. All shell scripts also pass `sh -n`.
 - Write-access matrix per platform (docs/40 §4) is unconfirmed on hardware:
   whether `/etc/systemd/system` and `/app` writes persist across reboot and
   SINON updates; real remount semantics; SINON payload-runner timing.
+- ERIS runtime behavior is unproven (Phase 0 car check needed): ERIS
+  service/remount/persistence semantics, payload-runner timing, and whether
+  the `# ERIS SMACK OVERRIDE` + `bringup-switch` override actually yields
+  permissive SMACK on hardware. Detection and the verify-only DeSMACK path
+  are contract-level only (markers + entry contract from the ERIS source,
+  gitlab.com/lu.cy/eris, GPL-3.0-only).
 - usb2root's `/rw_data/om/boot.sh` boot trigger is undocumented; the helper
   only calls the bootstrap contract.
 - SMACK state after usb2root is unknown; sigfree's DeSMACK post-boot effect
@@ -401,7 +416,7 @@ apply_smack.sh) when present. All shell scripts also pass `sh -n`.
 ## Provenance
 
 First-party AGPL-3.0-only code; SPDX headers on every new .sh/.py file.
-No OEM bytes, no third-party code: interop with SINON/usb2root/NDG is at the
+No OEM bytes, no third-party code: interop with SINON/ERIS/usb2root/NDG is at the
 contract level only (file names, entry points, env vars) per docs/40 §8 and
 docs/13. Fixtures under `tests/fixtures/` are deterministic synthetic data
 generated by `tests/fixtures/gen_fixtures.py` (parity-checked in the test

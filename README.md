@@ -228,8 +228,8 @@ transactions, durable receipts, rollback/recovery, protected platform
 packages, a local root terminal backend, and the MICOM/log helper daemons.
 
 - **Cross-jailbreak installer (WIP, issue #20)** — `packages/install/`
-  installs the SCOURGE minimal set on SINON- or usb2root-rooted Gen5W_L cars
-  (native SCOURGE re-runs idempotently; NDG is coexistence-detected only),
+  installs the SCOURGE minimal set on SINON-, ERIS- or usb2root-rooted Gen5W_L
+  cars (native SCOURGE re-runs idempotently; NDG is coexistence-detected only),
   with `packages/sigless/` providing the hash-dispatched patch table/appliers
   for Tier B patches. Host tests and the `tools/vm` `foreign-*` fixture-state
   scenarios pass; **not car-validated** (Phase 5 pin-policy codification and

@@ -54,7 +54,7 @@ SCENARIO_NAMES = ('boot', 'usb-discovery', 'dbus-ready', 'dmclient-events',
                   'clean-image-selfupdate',
                   'foreign-sinon', 'foreign-usb2root', 'foreign-ndg',
                   'foreign-native', 'foreign-unknown', 'foreign-ndg-overlay',
-                  'foreign-desmack')
+                  'foreign-desmack', 'foreign-eris')
 
 
 def load_profile(name: str) -> dict:
@@ -116,7 +116,7 @@ def scenario_command(scenario: dict, profile: dict, graphics: str = 'patched-off
         return (VM / 'probes' / 'java-runtime.sh').read_text()
     if name in ('foreign-sinon', 'foreign-usb2root', 'foreign-ndg',
                 'foreign-native', 'foreign-unknown',
-                'foreign-ndg-overlay', 'foreign-desmack'):
+                'foreign-ndg-overlay', 'foreign-desmack', 'foreign-eris'):
         platform = name.split('-', 1)[1]
         return (f'export FOREIGN_PLATFORM={platform}\n' +
                 (VM / 'probes' / 'foreign-install.sh').read_text())

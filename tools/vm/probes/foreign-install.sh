@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # Foreign-jailbreak installer fixture-state probe (VM lab only).
 #
-# Parameterised by FOREIGN_PLATFORM=sinon|usb2root|ndg|native|unknown|ndg-overlay|desmack.  This runs the
+# Parameterised by FOREIGN_PLATFORM=sinon|usb2root|ndg|native|unknown|ndg-overlay|desmack|eris.  This runs the
 # real payload bootstrap against a disposable synthetic fixture root under
 # /tmp/foreign-fixture.  Synthetic binaries and a synthetic schema-2 patch
 # table are created here; no OEM bytes, firmware data or policy claims are
@@ -40,6 +40,7 @@ case "$PLATFORM" in
     unknown) CP=foreign-unknown ;;
     ndg-overlay) CP=foreign-ndg-overlay ;;
     desmack) CP=foreign-desmack ;;
+    eris) CP=foreign-eris ;;
     *)
         echo "HARNESS_FAIL foreign-install (unknown FOREIGN_PLATFORM: $PLATFORM)"
         exit 1
@@ -102,6 +103,14 @@ pass_check() {
         foreign-desmack-verify) echo 'HARNESS_CHECK foreign-desmack-verify PASS' ;;
         foreign-desmack-idempotent) echo 'HARNESS_CHECK foreign-desmack-idempotent PASS' ;;
         foreign-desmack-uninstall) echo 'HARNESS_CHECK foreign-desmack-uninstall PASS' ;;
+        foreign-eris-detect) echo 'HARNESS_CHECK foreign-eris-detect PASS' ;;
+        foreign-eris-dry-run) echo 'HARNESS_CHECK foreign-eris-dry-run PASS' ;;
+        foreign-eris-install) echo 'HARNESS_CHECK foreign-eris-install PASS' ;;
+        foreign-eris-smack-verify-only) echo 'HARNESS_CHECK foreign-eris-smack-verify-only PASS' ;;
+        foreign-eris-tier-gate) echo 'HARNESS_CHECK foreign-eris-tier-gate PASS' ;;
+        foreign-eris-verify) echo 'HARNESS_CHECK foreign-eris-verify PASS' ;;
+        foreign-eris-idempotent) echo 'HARNESS_CHECK foreign-eris-idempotent PASS' ;;
+        foreign-eris-uninstall) echo 'HARNESS_CHECK foreign-eris-uninstall PASS' ;;
         *)
             echo "HARNESS_FAIL foreign-install (unknown check: $1)"
             exit 1
@@ -349,7 +358,36 @@ echo synthetic-usb2root-boot
 onlycap=Privileged
 EOF
             chmod 0755 "$fx/fs/etc/smack_setup.sh"
-            ;; 
+            ;;
+        eris)
+            mkdir -p "$fx/fs/app/share/eris" \
+                     "$fx/fs/etc/systemd/system/multi-user.target.wants"
+            write_script "$fx/fs/app/share/eris/eris" '#!/bin/sh
+exit 0
+'
+            cat > "$fx/fs/etc/systemd/system/eris.service" <<'EOF'
+[Unit]
+Description=ERIS synthetic fixture
+After=smack-setup.service
+
+[Service]
+ExecStart=/app/share/eris/eris
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
+EOF
+            ln -sfn ../eris.service \
+                "$fx/fs/etc/systemd/system/multi-user.target.wants/eris.service"
+            cat > "$fx/fs/etc/smack_setup.sh" <<'EOF'
+#!/bin/sh
+# synthetic smack_setup.sh fixture (no OEM bytes)
+# ERIS SMACK OVERRIDE
+# bringup-switch=1
+exit 0
+EOF
+            chmod 0755 "$fx/fs/etc/smack_setup.sh"
+            ;;
         native)
             write_script "$fx/fs/etc/initial_root/run_stuff_loader.sh" '#!/bin/sh
 echo synthetic-preexisting-loader
@@ -502,7 +540,7 @@ assert_tier_c_removed() {
     [ ! -e "$fx/rw/wifi/bin/dropbearkey" ] && [ ! -L "$fx/rw/wifi/bin/dropbearkey" ] || return 1
     [ ! -e "$etc/wifi-daemon.service" ] && [ ! -L "$etc/wifi-daemon.service" ] || return 1
     case "$plat" in
-        sinon|usb2root)
+        sinon|usb2root|eris)
             [ ! -e "$init/run_stuff_loader.sh" ] || return 1
             [ ! -e "$etc/initial-root-failsafe.service" ] || return 1
             [ ! -L "$etc/multi-user.target.wants/initial-root-failsafe.service" ] || return 1
@@ -534,7 +572,7 @@ check_install_result() {
     res_has "$res" "networking=$networking" || return 1
     res_has "$res" "sigless=OK" || return 1
     grep -Eq '^sigfree=(OK|verify-only)$' "$res" || return 1
-    grep -Eq '^desmack=(OK|already-permissive|sinon-permissive-verify-only)$' "$res" || return 1
+    grep -Eq '^desmack=(OK|already-permissive|sinon-permissive-verify-only|eris-permissive-verify-only)$' "$res" || return 1
     return 0
 }
 
@@ -554,7 +592,7 @@ check_idempotent_result() {
     res_has "$res" "networking=$networking" || return 1
     res_has "$res" "sigless=OK" || return 1
     grep -Eq '^sigfree=(OK|verify-only)$' "$res" || return 1
-    grep -Eq '^desmack=(OK|already-permissive|sinon-permissive-verify-only)$' "$res" || return 1
+    grep -Eq '^desmack=(OK|already-permissive|sinon-permissive-verify-only|eris-permissive-verify-only)$' "$res" || return 1
     return 0
 }
 
@@ -658,6 +696,15 @@ run_install_plateau() {
             grep -Eq '^desmack=(already-permissive|sinon-permissive-verify-only)$' "$res" || fail "$cp-smack-verify-only" "desmack not verify-only"
             pass_check "$cp-smack-verify-only"
             ;;
+        eris)
+            [ -f "$FS/etc/smack_setup.sh" ] || fail "$cp-smack-verify-only" "smack_setup.sh missing"
+            [ "$(sha_of "$FS/etc/smack_setup.sh")" = "$smack_script_sha" ] || fail "$cp-smack-verify-only" "smack_setup.sh was modified"
+            grep -q '# ERIS SMACK OVERRIDE' "$FS/etc/smack_setup.sh" || fail "$cp-smack-verify-only" "ERIS override marker missing"
+            [ ! -e "$FS/etc/smack_permissive" ] || fail "$cp-smack-verify-only" "smack_permissive unexpectedly created"
+            res_has "$res" "desmack=eris-permissive-verify-only" || fail "$cp-smack-verify-only" "desmack not ERIS verify-only"
+            res_has "$res" "sigfree=verify-only" || fail "$cp-smack-verify-only" "sigfree not verify-only"
+            pass_check "$cp-smack-verify-only"
+            ;;
         usb2root)
             [ -f "$FS/etc/smack_setup.sh" ] || fail "$cp-smack-anchors" "smack_setup.sh missing"
             [ "$(sha_of "$FS/etc/smack_setup.sh")" = "$smack_script_sha" ] || fail "$cp-smack-anchors" "smack_setup.sh was modified"
@@ -687,6 +734,12 @@ run_install_plateau() {
     [ "$rc" -eq 0 ] || fail "$cp-verify" "verify exited nonzero"
     [ -f "$res" ] || fail "$cp-verify" "verify result file missing"
     check_verify_result "$res" "$POST_PLAT" || fail "$cp-verify" "verify result lines do not match contract"
+    if [ "$plat" = eris ]; then
+        res_has "$res" "desmack=eris-permissive-verify-only" \
+            || fail "$cp-verify" "ERIS verify desmack line missing"
+        res_has "$res" "sigfree=verify-only" \
+            || fail "$cp-verify" "ERIS verify sigfree line missing"
+    fi
     after=$(snapshot_tree "$FS" "$RW")
     [ "$before" = "$after" ] || fail "$cp-verify" "verify wrote to target"
     pass_check "$cp-verify"
@@ -1032,6 +1085,7 @@ case "$PLATFORM" in
     unknown) run_unknown_flow ;;
     ndg-overlay) run_ndg_overlay_flow ;;
     desmack) run_desmack_flow ;;
+    eris) run_install_plateau "eris" "foreign-eris" ;;
     *) run_install_plateau "$PLATFORM" "$CP" ;;
 esac
 exit 0

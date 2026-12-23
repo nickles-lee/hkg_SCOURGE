@@ -53,10 +53,13 @@ place_bins() { # $1 root — synthetic stock binaries at the KIND row paths
     cp "$SIGFIX/bin/dmclient.bin" "$1/app/bin/AppDMClient"
 }
 mark_sinon() { : > "$1/etc/systemd/system/sinon.service"; }
+mark_eris() { : > "$1/etc/systemd/system/eris.service"; }
+mark_eris_runtime() { mkdir -p "$1/app/share/eris"; : > "$1/app/share/eris/eris"; }
 mark_native() { : > "$1/etc/initial_root/run_stuff_loader.sh"; }
 mark_usb2root() { mkdir -p "$1/rw_data/om"; : > "$1/rw_data/om/boot.sh"; }
 mark_ndg() { : > "$1/tmp/.ndg_car.conf"; }
 smack_sinon() { printf '# SINON SMACK OVERRIDE\n# check_label_final writes bringup-switch=1\n' > "$1/etc/smack_setup.sh"; }
+smack_eris() { printf '# ERIS SMACK OVERRIDE\n# check_label_final writes bringup-switch=1\n' > "$1/etc/smack_setup.sh"; }
 smack_flag() {
     printf 'scourge-fixture-flag\n' > "$1/etc/smack_permissive"
     printf 'if [ -f /etc/smack_permissive ]; then :; fi\n' > "$1/etc/smack_setup.sh"
@@ -180,6 +183,16 @@ T_ROOT=$R; T_RES=$TMP/results/detect-sinon.txt; T_LOG=$TMP/logs/detect-sinon.log
 run_boot --scope additive --dry-run
 check "detect sinon: platform=sinon" has_line "$T_RES" "platform=sinon"
 
+R=$TMP/detect-eris; make_root "$R"; mark_eris "$R"
+T_ROOT=$R; T_RES=$TMP/results/detect-eris.txt; T_LOG=$TMP/logs/detect-eris.log
+run_boot --scope additive --dry-run
+check "detect eris: platform=eris" has_line "$T_RES" "platform=eris"
+
+R=$TMP/detect-erisrt; make_root "$R"; mark_eris_runtime "$R"
+T_ROOT=$R; T_RES=$TMP/results/detect-erisrt.txt; T_LOG=$TMP/logs/detect-erisrt.log
+run_boot --scope additive --dry-run
+check "detect eris runtime marker: platform=eris" has_line "$T_RES" "platform=eris"
+
 R=$TMP/detect-usb2root; make_root "$R"; mark_usb2root "$R"
 T_ROOT=$R; T_RES=$TMP/results/detect-usb2root.txt; T_LOG=$TMP/logs/detect-usb2root.log
 run_boot --scope additive --dry-run
@@ -209,6 +222,11 @@ R=$TMP/detect-override; make_root "$R"
 T_ROOT=$R; T_RES=$TMP/results/detect-override.txt; T_LOG=$TMP/logs/detect-override.log
 run_boot --scope additive --dry-run --platform sinon
 check "platform override: platform=sinon" has_line "$T_RES" "platform=sinon"
+
+R=$TMP/detect-erisopt; make_root "$R"
+T_ROOT=$R; T_RES=$TMP/results/detect-erisopt.txt; T_LOG=$TMP/logs/detect-erisopt.log
+run_boot --scope additive --dry-run --platform eris
+check "platform override eris: platform=eris" has_line "$T_RES" "platform=eris"
 
 R=$TMP/detect-ndgenv; make_root "$R"
 T_ROOT=$R; T_RES=$TMP/results/detect-ndgenv.txt; T_LOG=$TMP/logs/detect-ndgenv.log
@@ -286,6 +304,71 @@ check "default result path: rc 0" [ $RC -eq 0 ]
 check "default result path: stick run_stuff_result.txt written" [ -f "$USB/run_stuff_result.txt" ]
 check "default result path: status=OK" has_line "$USB/run_stuff_result.txt" "status=OK"
 rm -f "$USB/run_stuff_result.txt"
+
+# ---------- 5b. ERIS jailbreak: permissive SMACK override, full lifecycle ----------
+# dry-run on an ERIS root writes nothing
+R=$TMP/eris-dryrun; make_root "$R"; mark_eris "$R"; smack_eris "$R"; place_bins "$R"; passwd_fixture "$R"
+snap "$R" > "$TMP/snap.erisdry.before"
+T_ROOT=$R; T_RES=$TMP/results/eris-dryrun.txt; T_LOG=$TMP/logs/eris-dryrun.log
+run_boot --dry-run
+check "eris dry-run: rc 0" [ $RC -eq 0 ]
+check "eris dry-run: platform=eris" has_line "$T_RES" "platform=eris"
+check "eris dry-run: desmack=eris-permissive-verify-only" has_line "$T_RES" "desmack=eris-permissive-verify-only"
+snap "$R" > "$TMP/snap.erisdry.after"
+check "eris dry-run: no target writes" diff -q "$TMP/snap.erisdry.before" "$TMP/snap.erisdry.after"
+
+# minimal install on ERIS: SMACK untouched, no flag, Tier B + Tier C installed
+R=$TMP/install-eris; make_root "$R"; mark_eris "$R"; smack_eris "$R"; place_bins "$R"; passwd_fixture "$R"
+cp "$R/etc/smack_setup.sh" "$TMP/eris-smack-orig"
+T_ROOT=$R; T_RES=$TMP/results/install-eris.txt; T_LOG=$TMP/logs/install-eris.log
+run_boot
+check "install eris: rc 0" [ $RC -eq 0 ]
+check "install eris: status=OK" has_line "$T_RES" "status=OK"
+check "install eris: platform=eris" has_line "$T_RES" "platform=eris"
+check "install eris: desmack=eris-permissive-verify-only" has_line "$T_RES" "desmack=eris-permissive-verify-only"
+check "install eris: sigfree=verify-only" has_line "$T_RES" "sigfree=verify-only"
+check "install eris: smack_setup.sh untouched" cmp -s "$R/etc/smack_setup.sh" "$TMP/eris-smack-orig"
+check "install eris: no smack_permissive flag created" [ ! -e "$R/etc/smack_permissive" ]
+check "install eris: sigless=OK" has_line "$T_RES" "sigless=OK"
+check "install eris: manager bin installed" [ -f "$R/app/share/scourge/bin/scourge-pkg" ]
+check "install eris: wifi_daemon installed" [ -f "$R/rw_data/wifi/wifi_daemon" ]
+check "install eris: networking=OK" has_line "$T_RES" "networking=OK"
+OUT=$(applier_state "$R" launcher AppLauncher)
+check "install eris: launcher patched" out_has "status=already-patched"
+
+# verify OK on the ERIS root
+T_ROOT=$R; T_RES=$TMP/results/eris-verify.txt; T_LOG=$TMP/logs/eris-verify.log
+run_boot --action verify
+check "eris verify: rc 0" [ $RC -eq 0 ]
+check "eris verify: status=OK" has_line "$T_RES" "status=OK"
+check "eris verify: desmack=eris-permissive-verify-only" has_line "$T_RES" "desmack=eris-permissive-verify-only"
+
+# idempotent second install -> noop
+T_ROOT=$R; T_RES=$TMP/results/eris-noop.txt; T_LOG=$TMP/logs/eris-noop.log
+run_boot
+check "eris noop: rc 0" [ $RC -eq 0 ]
+check "eris noop: action=noop" has_line "$T_RES" "action=noop"
+
+# uninstall keeps Tier B (patches + ERIS smack override untouched)
+T_ROOT=$R; T_RES=$TMP/results/eris-uninstall.txt; T_LOG=$TMP/logs/eris-uninstall.log
+run_boot --action uninstall
+check "eris uninstall: rc 0" [ $RC -eq 0 ]
+check "eris uninstall: patches=kept-protected" has_kv "$T_RES" "patches=kept-protected"
+check "eris uninstall: smack_setup.sh still untouched" cmp -s "$R/etc/smack_setup.sh" "$TMP/eris-smack-orig"
+OUT=$(applier_state "$R" launcher AppLauncher)
+check "eris uninstall: Tier B patch kept" out_has "status=already-patched"
+
+# ERIS + NDG overlay: coexistence skips networking, SMACK still verify-only
+R=$TMP/eris-ndg; make_root "$R"; mark_eris "$R"; mark_ndg "$R"; smack_eris "$R"; place_bins "$R"; passwd_fixture "$R"
+T_ROOT=$R; T_RES=$TMP/results/eris-ndg.txt; T_LOG=$TMP/logs/eris-ndg.log
+run_boot
+check "eris+ndg: rc 0" [ $RC -eq 0 ]
+check "eris+ndg: platform=eris" has_line "$T_RES" "platform=eris"
+check "eris+ndg: coexistence=ndg" has_line "$T_RES" "coexistence=ndg"
+check "eris+ndg: networking=skipped-ndg-conflict" has_line "$T_RES" "networking=skipped-ndg-conflict"
+check "eris+ndg: warning ndg-wifi-conflict" has_kv "$T_RES" "ndg-wifi-conflict"
+check "eris+ndg: desmack=eris-permissive-verify-only" has_line "$T_RES" "desmack=eris-permissive-verify-only"
+check "eris+ndg: no wifi_daemon installed" [ ! -e "$R/rw_data/wifi/wifi_daemon" ]
 
 # ---------- 6. install on native + smack_permissive flag with anchor ----------
 R=$TMP/install-native; make_root "$R"; mark_native "$R"; smack_flag "$R"; place_bins "$R"

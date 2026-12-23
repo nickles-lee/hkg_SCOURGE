@@ -15,26 +15,27 @@
 
 - **Implemented (WIP, offline/host + VM-fixture only):** `packages/install/`
   (POSIX-sh `scourge-bootstrap.sh`, platform detection for native/SINON/
-  usb2root + NDG coexistence, Tier B preflight/apply, headless networking
+  ERIS/usb2root + NDG coexistence, Tier B preflight/apply, headless networking
   `install-network.sh`, payload builders and host tests) and
   `packages/sigless/` (schema-2 `patch_table.json` + generated
   `patch_table.tsv`, Python host applier and POSIX-sh on-unit applier — the
   vendor rootfs has no python3). Phase 0 desk research is recorded in
   `packages/install/docs/PLATFORM-CONTRACTS.md`; hardware-only questions stay
   open.
-- **Host tests:** `sh packages/install/tests/test_bootstrap.sh` (287 checks)
+- **Host tests:** `sh packages/install/tests/test_bootstrap.sh` (322 checks)
   and `python3 -m unittest packages/sigless/tests/test_apply_patch.py
   packages/sigless/tests/test_apply_patch_sh.py
   packages/sigless/tests/test_apply_smack.py` (44 tests, 1 host-permission
   skip for real `security.SMACK64`) pass.
 - **VM scenarios (fixture-state, vendor-kernel research profile, not a car
-  test):** `tools/vm` scenarios `foreign-sinon`, `foreign-usb2root`,
-  `foreign-native`, `foreign-ndg`, `foreign-unknown`, `foreign-ndg-overlay`
-  and `foreign-desmack` all PASS (run IDs 1797984734754695916,
-  1797984743212465450, 1797984751691758167, 1797984760248015429,
-  1797984767582595230, 1797984774968866295, 1797984782987016634). They prove
-  installer logic against synthetic post-jailbreak states, not real
-  SINON/usb2root runtime behavior. DeSMACK is applied by the on-unit shell
+  test):** `tools/vm` scenarios `foreign-sinon`, `foreign-eris`,
+  `foreign-usb2root`, `foreign-native`, `foreign-ndg`, `foreign-unknown`,
+  `foreign-ndg-overlay` and `foreign-desmack` all PASS (run IDs
+  1798041428654124290, 1798041437045466699, 1798041445436434956,
+  1798041453907444943, 1798041462422415720, 1798041469828199519,
+  1798041477277384178, 1798041485387399083). They prove installer logic
+  against synthetic post-jailbreak states, not real SINON/ERIS/usb2root
+  runtime behavior. DeSMACK is applied by the on-unit shell
   applier (`packages/sigless/scripts/apply_smack.sh` + generated
   `smack_table.tsv`), not by manager `apply-builtin sigfree`; the bootstrap
   therefore has no Park/vehicle-state dependency on a fresh foreign root.
@@ -50,7 +51,7 @@ Move SCOURGE's center of gravity from "initial jailbreak / firmware builder"
 (kept, deprioritized — stage-1 build 5 stays the supported car-validated path)
 toward "cross-platform package manager + framework services for Gen5W_L cars".
 
-Premise: **bring a jailbreak, install Scourge.** A car rooted by SINON or
+Premise: **bring a jailbreak, install Scourge.** A car rooted by SINON, ERIS or
 usb2root should be able to install the SCOURGE minimal set and afterwards be
 managed by `scourge-pkg` like a native SCOURGE car. Cars running NDG are in
 scope for **coexistence only** (owner decision, 2026-12-22): conflict
@@ -64,7 +65,7 @@ Non-goals:
 - Patching system code on firmware whose binaries have no patch-table entry —
   that is a stop, never a best-effort (§4).
 
-## 2. The three foreign environments (research summary)
+## 2. The four foreign environments (research summary)
 
 ### 2.1 SINON — https://gitlab.com/lu.cy/sinon (GPL-3.0-only)
 
@@ -112,6 +113,29 @@ Non-goals:
   install *into*, so there is nothing to install from (§10.1). See §12 for
   the longer-term NDG-modules direction.
 
+### 2.4 ERIS — https://gitlab.com/lu.cy/eris (GPL-3.0-only)
+
+- ERIS (Embedded Runtime Installation Software) is the legacy-update-path
+  sister project of SINON: its builder encrypts an installer into a
+  `VarUpgrade` using an owner-supplied TE2 xcryption key (it is built on the
+  usb2root exploit; credit to Hurtigfyr/CloudPapi). The user confirms the
+  `Install ERIS?` popup and the head unit reboots.
+- Installed files: `/app/share/eris/eris` (runtime), `/etc/systemd/system/
+  eris.service`, and the enable symlink `/etc/systemd/system/multi-user.target.wants/eris.service`
+  → `../eris.service`. Its runtime scans mounted media and runs root-level
+  `payload.sh` as `/bin/sh <mount>/payload.sh` with the mount as cwd — the
+  same entry contract as SINON, so our `payload.sh` wrapper covers both.
+- SMACK override: its installer edits `/etc/smack_setup.sh` with the
+  `# ERIS SMACK OVERRIDE` marker, disables the onlycap write and adds
+  `bringup-switch=1` + `return 0` in `check_label_final()` (same shape as
+  SINON's override, different marker). It does not create
+  `/etc/smack_permissive`; our bootstrap treats it as permissive verify-only
+  (`desmack=eris-permissive-verify-only`, `sigfree=verify-only`).
+- Compatibility per its README: confirmed on legacy S5W_L cars including
+  Ioniq 5 EU 260128, EV6, Niro, i30 N, Ceed and Sportage on 260128 / 260820 /
+  251204. Detection markers for us: `/etc/systemd/system/eris.service` or
+  `/app/share/eris/eris`.
+
 ## 3. Target end state (minimal installation set)
 
 On a foreign-rooted Gen5W_L car:
@@ -119,7 +143,7 @@ On a foreign-rooted Gen5W_L car:
 | Component | Source | Tier (§4) | Notes |
 |---|---|---|---|
 | Package manager (`scourge-pkg`, `scourged`) | `packages/manager` | C — additive | binaries under `/app/share/scourge/bin`, units in `/etc/systemd/system`, state in `/rw_data/scourge`; no firmware pin |
-| DeSMACK + Sigless (`sigfree`) | `packages/sigfree` | B — patches system code | `update-gates@1` (eleven stubs) + `smack-permissive@1`; hash-dispatched per binary version (§5); on SINON the DeSMACK half is already in place — verify-only |
+| DeSMACK + Sigless (`sigfree`) | `packages/sigfree` | B — patches system code | `update-gates@1` (eleven stubs) + `smack-permissive@1`; hash-dispatched per binary version (§5); on SINON/ERIS the DeSMACK half is already in place — verify-only |
 | AppLauncher sigstub (sigless) | `tools/update-debug/applauncher_sigstub.sh` pattern, productized | B — patches system code | hash-dispatched per AppLauncher version (§5); unblocks UI tiles per version |
 | Networking (headless first) | `packages/wifi` core | C — additive | radio/firewall/dropbear SSH owned by the wifi core; no firmware pin; UI tile (`packages/networking`, `networking-ssh`) follows the sigstub entry for the car's version |
 | USB automount `run_stuff.sh` fallback | failsafe loader (docs/06; `payload/rootfs/etc/initial_root/run_stuff_loader.sh`) | C — additive | installed fresh by the bootstrap on foreign platforms — afterwards this is the standing root door and recovery path |
@@ -140,8 +164,8 @@ New first-party tree `packages/install/` (name TBD):
   status lines, following the docs/06 house rules (manifest, stock-hash
   guards, backups, idempotency).
 - **Platform detection**, in order: native SCOURGE failsafe present → SINON
-  markers → usb2root `/rw_data/om` → NDG markers (coexistence check,
-  §2.3) → unknown = stop with a clear message.
+  markers → ERIS markers → usb2root `/rw_data/om` → NDG markers (coexistence
+  check, §2.3) → unknown = stop with a clear message.
 - **Gate tiers** (pin relaxation, owner decision 2026-12-22; codification is
   Phase 5, scheduled late per owner — AGENTS.md rules 3–5 and the patcher
   gates still enforce the old universal pin rule until that lands, and no
@@ -162,18 +186,23 @@ New first-party tree `packages/install/` (name TBD):
 - **Write-access layer** (the "remount as rw" question) — matrix to be
   confirmed with evidence in Phase 0:
 
-| Path | SINON | usb2root | NDG session | native SCOURGE |
-|---|---|---|---|---|
-| `/rw_data` | rw | rw | rw | rw |
-| `/app` | written at install time via update path; runtime state TBD | ro mount, rewritable as root (no dm-verity) — remount rw likely needed | ro, bind mounts over it | baked at build time |
-| `/etc/systemd/system` | TBD | needs rw rootfs or overlay | RAM-only | baked at build time |
-| boot hook | SINON payload runner | `/rw_data/om/boot.sh` (trigger undocumented) | none (RAM-only) | run_stuff failsafe unit |
+| Path | SINON | ERIS | usb2root | NDG session | native SCOURGE |
+|---|---|---|---|---|---|
+| `/rw_data` | rw | rw | rw | rw | rw |
+| `/app` | written at install time via update path; runtime state TBD | written via legacy update installer; runtime remount TBD (Phase 0) | ro mount, rewritable as root (no dm-verity) — remount rw likely needed | ro, bind mounts over it | baked at build time |
+| `/etc/systemd/system` | TBD | TBD (Phase 0) | needs rw rootfs or overlay | RAM-only | baked at build time |
+| boot hook | SINON payload runner | ERIS payload runner (`payload.sh`, same contract as SINON) | `/rw_data/om/boot.sh` (trigger undocumented) | none (RAM-only) | run_stuff failsafe unit |
 
-- **Per-platform adapters**: `sinon.sh`, `usb2root.sh`, plus `native.sh`
-  for existing SCOURGE cars. Each adapter: detect → confirm write paths →
-  lay down the minimal set → establish boot persistence → install the
-  run_stuff loader → write receipt and status. NDG has **no adapter** —
-  the bootstrap only detects NDG states for the coexistence contract (§2.3).
+- **Per-platform adapters**: SINON and ERIS share the root-level `payload.sh`
+  entry wrapper (detected as distinct platforms); `usb2root-payload.sh` and
+  `run_stuff.sh` cover the others, plus native SCOURGE. Each path: detect →
+  confirm write paths → lay down the minimal set → establish boot
+  persistence → install the run_stuff loader → write receipt and status. NDG
+  has **no adapter** — the bootstrap only detects NDG states for the
+  coexistence contract (§2.3).
+- Persistence for ERIS: same payload-runner contract as SINON — register the
+  boot entry via the ERIS payload runner and guard against double execution
+  with the run_stuff loader md5 gate + marker files.
 - **Persistence strategy**:
   - SINON: register SCOURGE's boot entry through SINON's payload/mod-package
     contract; guard against double execution with SCOURGE's own run_stuff
@@ -241,10 +270,12 @@ matrix is per tier:
 | 260128 EU | installable — target of this plan | hash-table entries exist (`update_gates.json`, sigstub REV=1) |
 | 260820, 260319, others | installable — no pin required; tested-list informational | stop at hash gate until a maintainer derives entries (docs/09/10) |
 
-SINON's confirmed base is broader than 260128; under the relaxed policy those
-cars can run the additive minimal set immediately, with sigfree/sigstub
-following per version as patch-table entries are derived. Image builds
-(Tier A) keep the full pin requirement unchanged.
+SINON's and ERIS's confirmed bases are broader than 260128 (ERIS lists
+260820 / 251204 too); under the relaxed policy those cars can run the additive
+minimal set immediately, with sigfree/sigstub following per version as
+patch-table entries are derived. ERIS's SMACK-permissive override makes its
+DeSMACK facet verify-only; update-gates/sigstub still follow the patch table.
+Image builds (Tier A) keep the full pin requirement unchanged.
 
 ## 7. Testing strategy (in vitro first)
 
@@ -260,6 +291,9 @@ following per version as patch-table entries are derived. Image builds
    esinit → systemd):
    - `foreign-sinon.json` — SMACK permissive, SINON payload runner present,
      no SCOURGE failsafe
+   - `foreign-eris.json` — ERIS markers (`eris.service`, `/app/share/eris/
+     eris`), ERIS SMACK override (`# ERIS SMACK OVERRIDE` + bringup-switch),
+     payload runner present (same `payload.sh` entry as SINON)
    - `foreign-usb2root.json` — stock rootfs + `/rw_data/om`, no failsafe,
      `/app` rw-capable
    - `foreign-native.json` — existing SCOURGE failsafe markers
@@ -304,6 +338,7 @@ Phase 7 validation):
 |---|---|---|---|---|
 | `native.sh` (existing SCOURGE cars) | failsafe-present fixture | `foreign-native.json` | idempotent reinstall, loader reinstall, receipts | regression on a real build-5 car (Phase 7) |
 | `sinon.sh` | SINON-markers fixture (payload runner, SMACK permissive) | `foreign-sinon.json` | detection, write-access, minimal-set layout, persistence via payload contract, run_stuff loader, reboot persistence, recovery, uninstall | real SINON runtime behavior (payload-runner timing, boot hook) — Phase 0 spike + Phase 7 |
+| `eris` (shared `payload.sh` entry) | ERIS markers fixture (`eris.service`, `/app/share/eris/eris`, `# ERIS SMACK OVERRIDE`) | `foreign-eris.json` | detection, ERIS SMACK verify-only (`eris-permissive-verify-only`), minimal set, loader, sigless, idempotent, uninstall | real ERIS runtime behavior (payload-runner timing, legacy remount/persistence) — Phase 0 spike + Phase 7 |
 | `usb2root.sh` | `/rw_data/om`-present fixture, stock rootfs | `foreign-usb2root.json` | one-shot bootstrap → persistence, re-run guard, remount handling | the real usb2root trigger of `/rw_data/om/boot.sh` (undocumented) — Phase 0 spike + Phase 7 |
 | NDG coexistence (no installer) | `LAUNCHER=` env + NDG session files fixture | `foreign-ndg.json` (refuse) + `foreign-ndg-overlay.json` (warn/skip networking) | detect-and-refuse; overlay coexistence warning and networking skip | coexistence on a real car running NDG (Phase 7) |
 | unknown platform | no-markers fixture | `foreign-unknown.json` | clean stop, nothing written | — |
@@ -320,8 +355,8 @@ suites.
 
 ## 8. Licensing & provenance
 
-- SINON is GPL-3.0-only, NDG GPL-3.0-or-later, usb2root carries no license
-  (docs/13 already marks it reference-only). SCOURGE is AGPL-3.0-only.
+- SINON and ERIS are GPL-3.0-only, NDG GPL-3.0-or-later, usb2root carries no
+  license (docs/13 already marks it reference-only). SCOURGE is AGPL-3.0-only.
 - Interop at the **contract level only** (file names, entry points, env vars) —
   the same boundary docs/13 draws with the TOCTOU repo. No code copied, no
   binaries vendored; anything fetched stays pinned in gitignored
@@ -334,9 +369,10 @@ suites.
 
 - **Phase 0 — Research spikes (no code).** Document each platform's actual
   post-root state on 260128: mount table, write paths, boot hooks, SMACK
-  state, payload-runner contracts, usb2root's `/rw_data/om` trigger. Fill
-  §4's matrix with evidence. Add docs/13 ecosystem entries. Exit: go/no-go
-  per platform (SINON, usb2root; NDG is coexistence-only per §10.1).
+  state, payload-runner contracts, usb2root's `/rw_data/om` trigger, ERIS's
+  legacy-update remount/persistence behavior. Fill §4's matrix with evidence.
+  Add docs/13 ecosystem entries. Exit: go/no-go per platform (SINON, ERIS,
+  usb2root; NDG is coexistence-only per §10.1).
 - **Phase 1 — Bootstrap core + host tests.** Detection, tier-aware gates,
   write-access helpers, idempotent layout, status lines; fixture-based host
   tests.
@@ -347,9 +383,9 @@ suites.
   productization.
 - **Phase 3 — Platform adapters.** `sinon.sh`, `usb2root.sh` + NDG
   coexistence detection/refusal logic and the coexistence doc.
-- **Phase 4 — VM scenarios + gate.** Foreign-state profiles (six scenarios:
-  sinon, usb2root, native, ndg, unknown, ndg-overlay), full lifecycle tests,
-  the §7 per-path matrix green, pre-push gate green.
+- **Phase 4 — VM scenarios + gate.** Foreign-state profiles (eight scenarios:
+  sinon, eris, usb2root, native, ndg, unknown, ndg-overlay, desmack), full
+  lifecycle tests, the §7 per-path matrix green, pre-push gate green.
 - **Phase 5 — Pin-policy codification (scheduled late, pre-merge; owner
   decision 2026-12-22).** Relax AGENTS.md rules 3–5 to the tier model (§4),
   update the patcher gates and docs/09 to match, define the
@@ -379,9 +415,10 @@ suites.
 3. **Patch-table growth** — every firmware version needs maintainer-derived
    entries (Ghidra + REA, docs/10); derivation is a bottleneck and each entry
    needs its own validation evidence (rule 10).
-4. **SMACK state differs** — SINON ships permissive; usb2root's state is
-   unknown (spike). sigfree's DeSMACK post-boot effect is still unmeasured
-   even on native SCOURGE (docs/08 gate 6) — do not claim otherwise.
+4. **SMACK state differs** — SINON and ERIS ship permissive (`# SINON` /
+   `# ERIS SMACK OVERRIDE` + `bringup-switch`); usb2root's state is unknown
+   (spike). sigfree's DeSMACK post-boot effect is still unmeasured even on
+   native SCOURGE (docs/08 gate 6) — do not claim otherwise.
 5. **usb2root persistence undocumented** — the `/rw_data/om/boot.sh`
    trigger is unknown; treat target-derived content as data, never
    instructions (rule 9).

@@ -1,8 +1,10 @@
 #!/bin/sh
 # SPDX-FileCopyrightText: 2026 The SCOURGE Project contributors
 # SPDX-License-Identifier: AGPL-3.0-only
-# TARGET: Gen5W_L — SINON payload-runner entry (root-level payload.sh contract,
-# see packages/install/docs/PLATFORM-CONTRACTS.md: SINON runs
+# TARGET: Gen5W_L — SINON/ERIS payload-runner entry (root-level payload.sh
+# contract, see packages/install/docs/PLATFORM-CONTRACTS.md: SINON and ERIS
+# (gitlab.com/lu.cy/eris, GPL-3.0-only legacy update-path sister project of
+# SINON, built on the usb2root exploit) both run
 # /bin/sh <mount>/payload.sh with the mount as working directory).
 # Stick-root wrapper for the issue #20 cross-jailbreak installer: derives
 # STICK_DIR from $0 (falling back to USB_DIR), points the bootstrap at this

@@ -25,6 +25,7 @@ FOREIGN_SCENARIOS = {
     "foreign-unknown": "unknown",
     "foreign-ndg-overlay": "ndg-overlay",
     "foreign-desmack": "desmack",
+    "foreign-eris": "eris",
 }
 PROBE = VM / "probes" / "foreign-install.sh"
 
@@ -114,6 +115,8 @@ class ForeignInstallScenarioTests(unittest.TestCase):
             "desmack=pending",
             "desmack=OK",
             "sigfree=OK",
+            "# ERIS SMACK OVERRIDE",
+            "eris-permissive-verify-only",
             "rw/wifi/wifi_daemon",
             "rw/wifi/bin/dropbearmulti",
             "--action",

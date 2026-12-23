@@ -63,6 +63,7 @@
   "platforms": {
     "native": "existing SCOURGE failsafe markers (/etc/initial_root/run_stuff_loader.sh or /etc/systemd/system/initial-root-failsafe.service)",
     "sinon": "SINON markers (/etc/systemd/system/sinon.service or /app/share/sinon/sinon); entry via root-level payload.sh",
+    "eris": "ERIS markers (/etc/systemd/system/eris.service or /app/share/eris/eris); entry via root-level payload.sh (same /bin/sh <mount>/payload.sh contract as SINON); SMACK override marker # ERIS SMACK OVERRIDE + bringup-switch -> eris-permissive-verify-only (verify-only, no smack writes). ERIS = gitlab.com/lu.cy/eris (GPL-3.0-only), legacy update-path sister project of SINON built on the usb2root exploit",
     "usb2root": "usb2root markers (/rw_data/om/boot.sh or /rw_data/om); entry via launchers/usb2root-payload.sh scourge_start()",
     "ndg": "coexistence only: NDG markers with no underlying jailbreak refuse the install (error=ndg-coexistence-only); underlying jailbreak + NDG markers skip networking (warning=ndg-wifi-conflict)",
     "unknown": "no markers: refuse (error=unknown-platform), no target writes"
