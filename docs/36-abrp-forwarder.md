@@ -2,15 +2,17 @@
 
 TARGET: Ioniq 5 Gen5W_L (EU, firmware `NE_E.EUR.S5W_L.001.001.260128`).
 
-**Status: WIP — offline-validated and deployed to the owner's car; 0.1.0
-was live-verified against the real ABRP endpoint on 2026-12-16, and 0.1.1
-(log_data spool/metrics defaults, 25 MiB cap, boot ordering after
+**Status: WIP — 0.2.0 routes both HTTP and HTTPS API POSTs through
+`scourge-proxy` and requires `scourge.proxy@1`; host forwarding and
+proxy-unavailable fail-closed tests pass, but 0.2.0 is not yet deployed or
+car-validated.  The previous 0.1.1 package was deployed to the owner's car;
+0.1.0 was live-verified against the real ABRP endpoint on 2026-12-16, and
+0.1.1 (log_data spool/metrics defaults, 25 MiB cap, boot ordering after
 power-telemetryd) was deployed and live-checked on 2026-12-16.  The unit's
-`After=multi-user.target power-telemetryd.service` ordering and missing
-`ConditionPathExists` fix the systemd 225 boot cycle; the reordered service
-was reinstalled and verified active/enabled on 2026-12-18, and the owner
-confirmed on 2026-12-22 that the deployed forwarder works properly after
-boot.  It consumes the `power-telemetry` feed documented in docs/35.
+ordering after `power-telemetryd.service` and missing `ConditionPathExists`
+fixed the systemd 225 boot cycle; the reordered 0.1.1 service was verified
+active/enabled on 2026-12-18 and the owner confirmed it worked after boot on
+2026-12-22.  It consumes the `power-telemetry` feed documented in docs/35.
 
 ## 1. What it sends
 
@@ -65,7 +67,8 @@ deferred until after an on-car run.
 - Optional strings: `car_model` (leave empty until confirmed; the 2022
   long-range RWD pack is 72.6 kWh), `api_url`
   (default is the ABRP bulk endpoint; test/mocking may point to a local HTTP
-  URL), `feed_socket` (default `/run/power-telemetry/feed.sock`), `spool_dir`
+  URL), `proxy_addr` (default **`127.0.0.1:18080`**; must be loopback IPv4),
+  `feed_socket` (default `/run/power-telemetry/feed.sock`), `spool_dir`
   (default `/log_data/scourge/abrp/spool`), `metrics_path` (default
   `/log_data/scourge/abrp/metrics.json`).  Only the owner config lives under
   `/rw_data/abrp`; offline spool segments and coverage metrics go to the
@@ -140,41 +143,52 @@ while replay after a crash can re-send and re-count the current segment
 
 ## 6. Transport
 
-- HTTPS uses the unit's existing `/usr/bin/openssl s_client -quiet` with SNI,
-  hostname verification (`-verify_hostname`), `-verify_return_error` and the
-  system CA file.  No vendor key material is shipped.  This keeps the
-  forwarder a single static-musl Rust binary with no new runtime crates.
-- HTTP is supported only for local mock testing (IPv4 literal host).
+- All API POSTs, both HTTP (local mock testing) and HTTPS, establish an
+  `HTTP CONNECT host:port` tunnel to `proxy_addr` (default loopback
+  `127.0.0.1:18080`). The address is validated as loopback IPv4.
+- If the proxy is missing/refused, or returns a non-200 CONNECT response,
+  ABRP fails the POST and retains/spools the batch. There is no direct
+  network fallback. The package declares `scourge.proxy@1` and its unit
+  `Wants=`/`After=scourge-proxy.service`.
+- HTTPS uses `/usr/bin/openssl s_client -quiet` plus SNI, hostname
+  verification (`-verify_hostname`), `-verify_return_error` and the system CA
+  file. A loopback-only ephemeral TCP relay bridges openssl's local
+  connection to the pre-established proxy tunnel, so OpenSSL does not need
+  proxy-specific flags. No vendor key material is shipped; the forwarder
+  remains a single static-musl Rust binary with no new runtime crates.
 - Every request uses `Connection: close`; responses are capped at 64 KiB and
-  the TLS read/open has an 8 s deadline (process killed on timeout).
+  the TLS read/open and child wait share an 8 s deadline (process killed on
+  timeout). Proxy CONNECT itself has bounded connect/read/write timeouts.
 
 ## 7. Package, build and tests
 
-- Package `abrp` (`runtime`, scope `package`, version 0.1.1), service
+- Package `abrp` (`runtime`, scope `package`, version 0.2.0), service
   `abrp-forwarder.service` (enabled; `WantedBy=multi-user.target` with
-  `After=multi-user.target power-telemetryd.service`, which avoids the
-  systemd 225 ordering cycle where the implicit `Before=multi-user.target`
-  formed a loop through `power-telemetryd`'s `After=multi-user.target`), no
-  `ConditionPathExists`, binary `abrp-forwarder` (Rust 1.100.0 static musl,
-  std only).
-- Requires `scourge.power-telemetry@1`; data directory `/rw_data/abrp`.
+  `After=multi-user.target power-telemetryd.service scourge-proxy.service`
+  and `Wants=power-telemetryd.service scourge-proxy.service`, preserving the
+  systemd 225-safe ordering), no `ConditionPathExists`, binary
+  `abrp-forwarder` (Rust 1.100.0 static musl, std only).
+- Requires `scourge.power-telemetry@1` and `scourge.proxy@1`; data directory
+  `/rw_data/abrp`.
 - Build: `THIRD_PARTY_DIR=/path/to/third_party sh packages/abrp/scripts/build_bundle.sh`
   (uses the pinned builder toolchain in gitignored `third_party/rust/`).
-- Host test: `python3 packages/abrp/tests/test_forwarder.py` runs a mock
-  Unix feed and mock HTTP server; covers live direct path/no spool writes,
-  outage spill/segment rotation/drain with ≤10 points per POST, parked
-  transition and metrics persistence, and config permission/secret-output
-  checks.
+- Host test: `python3 packages/abrp/tests/test_forwarder.py` uses a mock
+  CONNECT proxy, Unix feed and mock HTTP server; covers proxy-routed live
+  path/no spool writes, outage spill/segment rotation/drain with ≤10 points
+  per POST, parked transition and metrics persistence, config
+  permission/secret-output checks, proxy-unavailable fail-closed behavior,
+  and bounded TLS helper timeout.
 
 Validation matrix:
 
 | Check | State |
 |---|---|
-| Mock feed + mock ABRP HTTP tests | offline pass |
-| End-to-end power-telemetry -> ABRP mock HTTP | pass in isolated netns `vcan0` (2026-12-16) |
-| Manager plan/apply + dependency check | offline pass: missing-capability block, scratch apply with `power-telemetry` installed, and reverse-dependency removal guard verified |
-| Config check against owner's local file | pass (key/token/car_model present; values not printed) |
-| On-car feed + ABRP account | live-verified 2026-12-16 on the owner's car: 100% driving coverage, 0 failed points, real ABRP `/1/tlm/bulk` accepted |
-| TLS with real ABRP endpoint | pass on the car (`openssl s_client` + CA verification); last successful send observed 2026-12-16T20:42:40Z |
+| 0.2.0 mock feed + mock CONNECT proxy/HTTP tests | offline pass; proxy forwarding and proxy-unavailable fail-closed covered |
+| 0.2.0 manager plan/apply + two-capability dependency check | offline validated with `power-telemetry` and `proxy` providers; deploy/car pending |
+| 0.1.x end-to-end power-telemetry -> ABRP mock HTTP | pass in isolated netns `vcan0` (2026-12-16) |
+| Config check against owner's local file (0.1.x) | pass (key/token/car_model present; values not printed) |
+| On-car feed + ABRP account (0.1.0) | live-verified 2026-12-16 on the owner's car: 100% driving coverage, 0 failed points, real ABRP `/1/tlm/bulk` accepted; historical pre-proxy path |
+| TLS with real ABRP endpoint (0.1.x) | pass on the car (`openssl s_client` + CA verification); last successful send observed 2026-12-16T20:42:40Z; 0.2.0 proxy route car-pending |
 | 0.1.1 /log_data spool + 25 MiB cap | deployed to the car 2026-12-16; `/status` reports `/log_data/scourge/abrp/{spool,metrics.json}` and `spool_max_bytes=26214400`; metrics migrated and `/rw_data/abrp` holds only `config.json` |
 | 0.1.1 boot ordering / on-car operation | active/enabled after boot verified 2026-12-18; owner-confirmed working properly 2026-12-22 |
+| 0.2.0 proxy adoption | host/package gates pass; not deployed or car-validated |

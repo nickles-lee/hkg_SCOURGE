@@ -49,6 +49,8 @@ ruleset by declaring more.
 | `scourge.airplay` | `airplay-owner-override.service` | `.../airplay-owner-override/bin/airplay-receiver` | tcp | `lo` | `127.0.0.1` | 8096 | loopback |
 | `scourge.power-telemetry` | `power-telemetryd.service` | `/app/share/scourge/packages/power-telemetry/bin/power-telemetryd` | tcp | `lo` | `127.0.0.1` | 8098 | loopback |
 | `scourge.abrp` | `abrp-forwarder.service` | `/app/share/scourge/packages/abrp/bin/abrp-forwarder` | tcp | `lo` | `127.0.0.1` | 8099 | loopback |
+| `scourge.proxy` | `scourge-proxy.service` | `/app/share/scourge/packages/proxy/bin/scourge-proxy` | tcp | `lo` | `127.0.0.1` | 18080 | loopback |
+| `scourge.proxy` | `scourge-proxy.service` | `/app/share/scourge/packages/proxy/bin/scourge-proxy` | tcp | `lo` | `127.0.0.1` | 18081 | loopback |
 | `scourge.airplay` | `airplay-owner-override.service` | `.../airplay-owner-override/bin/airplay-receiver` | tcp | `wlan0` | `0.0.0.0` | 7100 | **lan** |
 
 Every row carries its interface and executable; `GET /netpolicy` returns them
@@ -144,7 +146,7 @@ table inet scourge_net {
     iifname "usb0" tcp dport 22 accept
     udp dport 5353 accept
     iifname "wlan0" tcp dport 7000 accept
-    iifname != "lo" tcp dport { 8091, 8092, 8094, 8095, 8096, 8097, 8098, 8099 } drop
+    iifname != "lo" tcp dport { 8091, 8092, 8094, 8095, 8096, 8097, 8098, 8099, 18080, 18081 } drop
   }
 }
 ```

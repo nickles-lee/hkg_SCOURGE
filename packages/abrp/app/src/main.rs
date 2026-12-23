@@ -6,7 +6,7 @@ use std::collections::VecDeque;
 use std::env;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Seek, SeekFrom, Write};
-use std::net::{Ipv4Addr, SocketAddrV4, TcpListener, TcpStream};
+use std::net::{Ipv4Addr, Shutdown, SocketAddrV4, TcpListener, TcpStream};
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::os::unix::io::FromRawFd;
 use std::os::unix::net::UnixStream;
@@ -15,7 +15,7 @@ use std::process::{Command, Stdio};
 use std::sync::mpsc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-const VERSION: &str = "2026-12-16.2";
+const VERSION: &str = "2026-12-23.1";
 const FEED_MAGIC: u32 = 0x3154_4650;
 const FEED_VERSION: u16 = 1;
 const SPOOL_MAGIC: u32 = 0x3152_5041;
@@ -23,6 +23,7 @@ const SPOOL_VERSION: u16 = 1;
 const MAX_BATCH: usize = 10;
 const MAX_MEM_POINTS: usize = 1024;
 const DEFAULT_API_URL: &str = "https://api.iternio.com/1/tlm/bulk";
+const DEFAULT_PROXY_ADDR: &str = "127.0.0.1:18080";
 const DEFAULT_SPOOL_DIR: &str = "/log_data/scourge/abrp/spool";
 const DEFAULT_METRICS_PATH: &str = "/log_data/scourge/abrp/metrics.json";
 const DEFAULT_SPOOL_MAX_BYTES: u64 = 25 * 1024 * 1024;
@@ -152,6 +153,7 @@ struct Config {
     user_token: String,
     car_model: String,
     api_url: String,
+    proxy_addr: String,
     spool_dir: PathBuf,
     metrics_path: PathBuf,
     feed_socket: PathBuf,
@@ -175,6 +177,7 @@ impl Default for Config {
             user_token: String::new(),
             car_model: String::new(),
             api_url: DEFAULT_API_URL.into(),
+            proxy_addr: DEFAULT_PROXY_ADDR.into(),
             spool_dir: PathBuf::from(DEFAULT_SPOOL_DIR),
             metrics_path: PathBuf::from(DEFAULT_METRICS_PATH),
             feed_socket: PathBuf::from("/run/power-telemetry/feed.sock"),
@@ -304,6 +307,20 @@ fn parse_url(c: &mut Config) -> Result<(), String> {
     Ok(())
 }
 
+fn parse_proxy_addr(raw: &str) -> Result<(Ipv4Addr, u16), String> {
+    let (host, port_text) = raw.rsplit_once(':')
+        .ok_or_else(|| "proxy_addr invalid".to_string())?;
+    let ip: Ipv4Addr = host.parse().map_err(|_| "proxy_addr must be loopback IPv4".to_string())?;
+    if !ip.is_loopback() {
+        return Err("proxy_addr must be loopback IPv4".into());
+    }
+    let port: u16 = port_text.parse().map_err(|_| "proxy_addr invalid port".to_string())?;
+    if port == 0 {
+        return Err("proxy_addr invalid port".into());
+    }
+    Ok((ip, port))
+}
+
 fn load_config(path: &Path) -> Result<Config, String> {
     let mut cfg = Config::default();
     let meta = fs::symlink_metadata(path).map_err(|_| "config open failed".to_string())?;
@@ -341,6 +358,7 @@ fn load_config(path: &Path) -> Result<Config, String> {
                 "user_token" => cfg.user_token = val,
                 "car_model" => cfg.car_model = val,
                 "api_url" => cfg.api_url = val,
+                "proxy_addr" => cfg.proxy_addr = val,
                 "spool_dir" => cfg.spool_dir = PathBuf::from(val),
                 "metrics_path" => cfg.metrics_path = PathBuf::from(val),
                 "feed_socket" => cfg.feed_socket = PathBuf::from(val),
@@ -382,6 +400,7 @@ fn load_config(path: &Path) -> Result<Config, String> {
         return Err("api_key and user_token are required".into());
     }
     parse_url(&mut cfg)?;
+    parse_proxy_addr(&cfg.proxy_addr)?;
     Ok(cfg)
 }
 
@@ -959,7 +978,7 @@ impl App {
         let spool_dir = self.cfg.spool_dir.to_string_lossy();
         let metrics_path = self.cfg.metrics_path.to_string_lossy();
         format!(
-            "{{\"ok\":true,\"version\":\"{}\",\"uptime_ms\":{},\
+            "{{\"ok\":true,\"version\":\"{}\",\"proxy_addr\":\"{}\",\"uptime_ms\":{},\
              \"feed_connected\":{},\"feed_age_ms\":{},\"feed_records\":{},\
              \"mode\":\"{}\",\"paths\":{{\"spool_dir\":\"{}\",\
              \"metrics_path\":\"{}\"}},\"queue\":{{\"memory\":{},\"memory_max\":{},\
@@ -972,6 +991,7 @@ impl App {
              \"submitted_pct\":{:.2}}},\"cadence_ms\":{{\"driving\":{},\
              \"charging\":{},\"parked\":{}}},\"retry_s\":{}}}\n",
             VERSION,
+            json_escape(&self.cfg.proxy_addr),
             now.saturating_duration_since(self.started).as_millis(),
             self.feed.is_some(), feed_age, self.feed_records, mode,
             json_escape(&spool_dir), json_escape(&metrics_path),
@@ -1078,11 +1098,47 @@ fn response_ok(resp: &[u8]) -> bool {
     rest.trim_start().starts_with("\"ok\"")
 }
 
-fn plain_post(host: &str, port: u16, request: &str) -> Result<Vec<u8>, String> {
-    let ip: Ipv4Addr = host.parse().map_err(|_| "http host must be IPv4".to_string())?;
-    let addr = SocketAddrV4::new(ip, port);
-    let mut stream = TcpStream::connect_timeout(&addr.into(), Duration::from_secs(4))
-        .map_err(|_| "http connect failed".to_string())?;
+fn connect_proxy_tunnel(cfg: &Config, host: &str, port: u16) -> Result<TcpStream, String> {
+    let (proxy_ip, proxy_port) = parse_proxy_addr(&cfg.proxy_addr)?;
+    let proxy = SocketAddrV4::new(proxy_ip, proxy_port);
+    let mut stream = TcpStream::connect_timeout(&proxy.into(), Duration::from_secs(4))
+        .map_err(|_| "proxy connect failed".to_string())?;
+    stream.set_read_timeout(Some(Duration::from_secs(6))).ok();
+    stream.set_write_timeout(Some(Duration::from_secs(4))).ok();
+    let authority = format!("{}:{}", host, port);
+    let request = format!(
+        "CONNECT {authority} HTTP/1.1\r\nHost: {authority}\r\n\
+         Proxy-Connection: keep-alive\r\n\r\n"
+    );
+    stream.write_all(request.as_bytes())
+        .map_err(|_| "proxy CONNECT write failed".to_string())?;
+    let mut response = Vec::with_capacity(256);
+    while !response.ends_with(b"\r\n\r\n") {
+        if response.len() >= 8192 {
+            return Err("proxy CONNECT response too large".into());
+        }
+        let mut byte = [0u8; 1];
+        let n = stream.read(&mut byte).map_err(|_| "proxy CONNECT read failed".to_string())?;
+        if n == 0 {
+            return Err("proxy CONNECT closed".into());
+        }
+        response.push(byte[0]);
+    }
+    let text = std::str::from_utf8(&response)
+        .map_err(|_| "proxy CONNECT response invalid".to_string())?;
+    let first = text.split("\r\n").next().unwrap_or("");
+    let fields: Vec<&str> = first.split_whitespace().collect();
+    if fields.len() < 2 || !fields[0].starts_with("HTTP/1.") {
+        return Err("proxy CONNECT response invalid".into());
+    }
+    if fields[1] != "200" {
+        return Err(format!("proxy CONNECT refused HTTP {}", fields[1]));
+    }
+    Ok(stream)
+}
+
+fn plain_post(cfg: &Config, request: &str) -> Result<Vec<u8>, String> {
+    let mut stream = connect_proxy_tunnel(cfg, &cfg.host, cfg.port)?;
     stream.set_read_timeout(Some(Duration::from_secs(6))).ok();
     stream.set_write_timeout(Some(Duration::from_secs(4))).ok();
     stream.write_all(request.as_bytes()).map_err(|_| "http write failed".to_string())?;
@@ -1097,20 +1153,62 @@ fn openssl_bin() -> String {
     env::var("ABRP_OPENSSL").unwrap_or_else(|_| OPENSSL.to_string())
 }
 
-fn tls_post(host: &str, port: u16, request: &str) -> Result<Vec<u8>, String> {
-    let connect = format!("{}:{}", host, port);
-    let mut child = Command::new(openssl_bin())
-        .args(["s_client", "-quiet", "-connect", &connect,
-               "-servername", host, "-verify_hostname", host,
-               "-verify_return_error", "-CAfile", CA_FILE])
-        .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null())
-        .spawn().map_err(|_| "tls helper unavailable".to_string())?;
+fn tls_relay(mut client: TcpStream, mut upstream: TcpStream, deadline: Instant) {
+    let remaining = deadline.saturating_duration_since(Instant::now());
+    if remaining.is_zero() {
+        return;
+    }
+    let timeout = Some(remaining.max(Duration::from_millis(1)));
+    let _ = client.set_read_timeout(timeout);
+    let _ = client.set_write_timeout(timeout);
+    let _ = upstream.set_read_timeout(timeout);
+    let _ = upstream.set_write_timeout(timeout);
+    let Ok(mut client_read) = client.try_clone() else { return };
+    let Ok(mut upstream_write) = upstream.try_clone() else { return };
+    let worker = std::thread::spawn(move || {
+        let _ = io::copy(&mut client_read, &mut upstream_write);
+        let _ = upstream_write.shutdown(Shutdown::Write);
+    });
+    let _ = io::copy(&mut upstream, &mut client);
+    let _ = client.shutdown(Shutdown::Write);
+    let _ = worker.join();
+}
+
+fn tls_post(cfg: &Config, request: &str) -> Result<Vec<u8>, String> {
+    let host = cfg.host.as_str();
+    let tunnel = connect_proxy_tunnel(cfg, host, cfg.port)?;
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))
+        .map_err(|_| "tls relay unavailable".to_string())?;
+    listener.set_nonblocking(true).map_err(|_| "tls relay unavailable".to_string())?;
+    let relay_addr = listener.local_addr().map_err(|_| "tls relay unavailable".to_string())?;
 
     // One end-to-end deadline covers the stdin write, the stdout read and
     // the child wait.  The previous code bounded only the stdout read;
     // a child that never reads stdin or never exits could block forever.
     const TOTAL_TIMEOUT: Duration = Duration::from_secs(8);
     let deadline = Instant::now() + TOTAL_TIMEOUT;
+    std::thread::spawn(move || {
+        while Instant::now() < deadline {
+            match listener.accept() {
+                Ok((local, _)) => {
+                    tls_relay(local, tunnel, deadline);
+                    return;
+                }
+                Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+                Err(_) => return,
+            }
+        }
+    });
+
+    let connect = relay_addr.to_string();
+    let mut child = Command::new(openssl_bin())
+        .args(["s_client", "-quiet", "-connect", &connect,
+               "-servername", host, "-verify_hostname", host,
+               "-verify_return_error", "-CAfile", CA_FILE])
+        .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null())
+        .spawn().map_err(|_| "tls helper unavailable".to_string())?;
 
     fn kill_child(child: &mut std::process::Child) {
         let _ = child.kill();
@@ -1186,9 +1284,9 @@ fn abrp_send_batch(cfg: &Config, batch: &[Point]) -> Result<u64, String> {
         path, cfg.host, body.len(), body
     );
     let resp = if cfg.scheme == "https" {
-        tls_post(&cfg.host, cfg.port, &request)?
+        tls_post(cfg, &request)?
     } else {
-        plain_post(&cfg.host, cfg.port, &request)?
+        plain_post(cfg, &request)?
     };
     if !response_ok(&resp) {
         return Err("ABRP rejected or non-ok response".into());
@@ -1320,6 +1418,14 @@ mod tests {
     use super::*;
     use std::os::unix::fs::PermissionsExt;
 
+    #[test]
+    fn proxy_addr_must_be_loopback_ipv4() {
+        assert_eq!(parse_proxy_addr("127.0.0.1:18080").unwrap().1, 18080);
+        for invalid in ["127.0.0.1:0", "192.0.2.1:18080", "localhost:18080", "127.0.0.1", "127.0.0.1:99999"] {
+            assert!(parse_proxy_addr(invalid).is_err(), "accepted {invalid}");
+        }
+    }
+
     /// Exercise both newly bounded phases through the real tls_post helper:
     /// a child that never reads a large stdin request (write bound), and a
     /// child that closes stdout after replying but never exits (wait bound).
@@ -1328,27 +1434,42 @@ mod tests {
         let dir = std::env::temp_dir().join(format!(
             "abrp-tls-test-{}", std::process::id()));
         let _ = fs::create_dir_all(&dir);
-        let script = dir.join("fake-openssl.sh");
-        fs::write(&script, "#!/bin/sh\n\
-case \"$*\" in\n\
-  *127.0.0.1:1*) exec sleep 999;;\n\
-  *127.0.0.1:2*) printf 'HTTP/1.1 200 OK\\r\\nContent-Length: 0\\r\\n\\r\\n'; exec 1>&-; exec sleep 999;;\n\
-  *) exit 1;;\n\
-esac\n").unwrap();
-        fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+        let silent = dir.join("silent-openssl.sh");
+        fs::write(&silent, "#!/bin/sh\nexec sleep 999\n").unwrap();
+        fs::set_permissions(&silent, fs::Permissions::from_mode(0o755)).unwrap();
+        let reply = dir.join("reply-openssl.sh");
+        fs::write(&reply, "#!/bin/sh\n\
+printf 'HTTP/1.1 200 OK\\r\\nContent-Length: 0\\r\\n\\r\\n'; exec 1>&-; exec sleep 999\n").unwrap();
+        fs::set_permissions(&reply, fs::Permissions::from_mode(0o755)).unwrap();
+
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let proxy_addr = listener.local_addr().unwrap().to_string();
+        std::thread::spawn(move || {
+            for _ in 0..2 {
+                let Ok((mut stream, _)) = listener.accept() else { return; };
+                let mut header = [0u8; 4096];
+                let _ = stream.read(&mut header);
+                let _ = stream.write_all(b"HTTP/1.1 200 Connection Established\r\n\r\n");
+            }
+        });
+        let mut cfg = Config::default();
+        cfg.proxy_addr = proxy_addr;
+        cfg.host = "127.0.0.1".into();
+        cfg.port = 1;
         let old = env::var("ABRP_OPENSSL").ok();
-        env::set_var("ABRP_OPENSSL", &script);
+        env::set_var("ABRP_OPENSSL", &silent);
 
         let large = "x".repeat(1024 * 1024);
         let began = Instant::now();
-        let write_err = tls_post("127.0.0.1", 1, &large).unwrap_err();
+        let write_err = tls_post(&cfg, &large).unwrap_err();
         let write_elapsed = began.elapsed();
         assert!(write_err.contains("timeout"), "{write_err}");
         assert!(write_elapsed >= Duration::from_secs(7), "{write_elapsed:?}");
         assert!(write_elapsed < Duration::from_secs(12), "{write_elapsed:?}");
 
+        env::set_var("ABRP_OPENSSL", &reply);
         let began = Instant::now();
-        let wait_err = tls_post("127.0.0.1", 2, "small request").unwrap_err();
+        let wait_err = tls_post(&cfg, "small request").unwrap_err();
         let wait_elapsed = began.elapsed();
         assert!(wait_err.contains("timeout"), "{wait_err}");
         assert!(wait_elapsed >= Duration::from_secs(7), "{wait_elapsed:?}");

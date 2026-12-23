@@ -48,10 +48,10 @@ def build_manifest() -> dict:
     return {
         "schema": 2,
         "id": "abrp",
-        "version": "0.1.1",
+        "version": "0.2.0",
         "lineage": "scourge.abrp",
         "display_name": "ABRP Telemetry",
-        "description": "A Better Routeplanner telemetry forwarder with memory/spool buffering and coverage metrics.",
+        "description": "A Better Routeplanner telemetry forwarder routed through scourge-proxy with memory/spool buffering and coverage metrics.",
         "class": "runtime",
         "scope": "package",
         "firmware": ["NE_E.EUR.S5W_L.001.001.260128"],
@@ -77,7 +77,10 @@ def build_manifest() -> dict:
         "data": [{"path": "/rw_data/abrp", "purge_on_remove": False}],
         "relations": {
             "provides": [],
-            "requires": [{"name": "scourge.power-telemetry", "version": 1}],
+            "requires": [
+                {"name": "scourge.power-telemetry", "version": 1},
+                {"name": "scourge.proxy", "version": 1},
+            ],
             "conflicts": [],
             "replaces": [],
         },
@@ -87,9 +90,9 @@ def build_manifest() -> dict:
         "validation": {
             "level": "wip",
             "facets": [
-                "host forwarder tests with mock ABRP server",
-                "manager plan/apply (offline)",
-                "on-car 0.1.0 live send and 0.1.1 storage/version smoke; full sign-off pending",
+                "host forwarder tests through a loopback CONNECT proxy",
+                "manager plan/apply (offline); requires scourge.power-telemetry@1 and scourge.proxy@1",
+                "0.2.0 proxy adoption and package deployment car-pending",
             ],
         },
     }

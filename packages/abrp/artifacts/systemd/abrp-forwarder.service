@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 [Unit]
 Description=SCOURGE ABRP telemetry forwarder
-After=multi-user.target power-telemetryd.service
-Wants=power-telemetryd.service
+After=multi-user.target power-telemetryd.service scourge-proxy.service
+Wants=power-telemetryd.service scourge-proxy.service
 
 [Service]
 Type=simple

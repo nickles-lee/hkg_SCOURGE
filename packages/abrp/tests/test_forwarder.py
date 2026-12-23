@@ -16,9 +16,13 @@ import time
 import urllib.request
 from pathlib import Path
 
+from connect_proxy import ConnectProxy
+
 ROOT = Path(__file__).resolve().parents[1]
 REPO = ROOT.parents[1]
 BIN = ROOT / "build" / "abrp-forwarder"
+PROXY = ConnectProxy()
+PROXY_ADDR = PROXY.addr
 API_KEY = "test-api-key-SECRET"
 USER_TOKEN = "test-user-token-SECRET"
 
@@ -203,6 +207,7 @@ def main():
         "api_key": API_KEY,
         "user_token": USER_TOKEN,
         "car_model": "test:car",
+        "proxy_addr": PROXY_ADDR,
         "api_url": f"http://127.0.0.1:{api_port}/1/tlm/bulk",
         "spool_dir": str(spool_dir),
         "metrics_path": str(metrics_path),
@@ -352,6 +357,7 @@ def spool_recovery_test() -> None:
     cfg = tmp / "config.json"
     cfg.write_text(json.dumps({
         "api_key": "test-key", "user_token": "test-token",
+        "proxy_addr": PROXY_ADDR,
         "api_url": f"http://127.0.0.1:{api_port}/1/tlm/bulk",
         "spool_dir": str(spool_dir), "metrics_path": str(tmp / "metrics.json"),
         "feed_socket": str(tmp / "missing.sock"), "status_port": 18199,
@@ -385,6 +391,7 @@ def defaults_test() -> None:
     cfg = tmp / "config.json"
     cfg.write_text(json.dumps({
         "api_key": "test-key", "user_token": "test-token",
+        "proxy_addr": PROXY_ADDR,
         "api_url": "http://127.0.0.1:9/1/tlm/bulk",
         "feed_socket": str(tmp / "missing.sock"), "status_port": 18200,
     }))
@@ -420,6 +427,7 @@ def stall_no_duplicates_test() -> None:
     cfg = tmp / "config.json"
     cfg.write_text(json.dumps({
         "api_key": API_KEY, "user_token": USER_TOKEN,
+        "proxy_addr": PROXY_ADDR,
         "api_url": f"http://127.0.0.1:{api_port}/1/tlm/bulk",
         "spool_dir": str(tmp / "spool"), "metrics_path": str(tmp / "metrics.json"),
         "feed_socket": str(feed_sock), "cadence_driving_ms": 200,
@@ -487,6 +495,7 @@ def stale_sample_fresh_receipt_test() -> None:
     cfg = tmp / "config.json"
     cfg.write_text(json.dumps({
         "api_key": API_KEY, "user_token": USER_TOKEN,
+        "proxy_addr": PROXY_ADDR,
         "api_url": f"http://127.0.0.1:{api_port}/1/tlm/bulk",
         "spool_dir": str(tmp / "spool"), "metrics_path": str(tmp / "metrics.json"),
         "feed_socket": str(feed_sock), "cadence_driving_ms": 200,
@@ -562,6 +571,7 @@ def nan_inf_fields_test() -> None:
     cfg = tmp / "config.json"
     cfg.write_text(json.dumps({
         "api_key": API_KEY, "user_token": USER_TOKEN,
+        "proxy_addr": PROXY_ADDR,
         "api_url": f"http://127.0.0.1:{api_port}/1/tlm/bulk",
         "spool_dir": str(tmp / "spool"), "metrics_path": str(tmp / "metrics.json"),
         "feed_socket": str(feed_sock), "cadence_driving_ms": 200,
@@ -638,6 +648,61 @@ def nan_inf_fields_test() -> None:
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+def proxy_unavailable_fails_closed_test() -> None:
+    """ABRP must not reach the API directly when scourge-proxy is unavailable."""
+    if not BIN.exists():
+        raise SystemExit(f"missing {BIN}; run packages/abrp/scripts/build_rust.sh")
+    tmp = Path(tempfile.mkdtemp(prefix="abrp_noproxy_"))
+    feed_sock = tmp / "feed.sock"
+    feed_srv = start_feed(feed_sock)
+    state = MockState()
+    httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), make_handler(state))
+    api_port = httpd.server_address[1]
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    closed = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    closed.bind(("127.0.0.1", 0))
+    closed_port = closed.getsockname()[1]
+    closed.close()
+    status_port = 18403
+    cfg = tmp / "config.json"
+    cfg.write_text(json.dumps({
+        "api_key": API_KEY, "user_token": USER_TOKEN,
+        "api_url": f"http://127.0.0.1:{api_port}/1/tlm/bulk",
+        "proxy_addr": f"127.0.0.1:{closed_port}",
+        "spool_dir": str(tmp / "spool"), "metrics_path": str(tmp / "metrics.json"),
+        "feed_socket": str(feed_sock), "cadence_driving_ms": 200,
+        "status_port": status_port,
+    }))
+    os.chmod(cfg, 0o600)
+    proc = subprocess.Popen([str(BIN), "--config", str(cfg)],
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    conn = None
+    try:
+        wait_for(lambda: http_json(status_port, "/health")["ok"])
+        feed_srv.settimeout(3.0)
+        conn, _ = feed_srv.accept()
+        conn.settimeout(2.0)
+        for i in range(15):
+            conn.send(record(i, 50.0, 78.5))
+            time.sleep(0.05)
+        st = wait_for(lambda: (lambda s: s if s["points"]["failed"] >= 1 else None)(
+            http_json(status_port, "/status")), timeout=5)
+        assert "proxy" in st["last_error"].lower(), st
+        with state.lock:
+            assert not state.requests, "request bypassed the unavailable proxy"
+        print("proxy unavailable fail-closed ok")
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait()
+        if conn is not None:
+            conn.close()
+        feed_srv.close()
+        httpd.shutdown()
+        httpd.server_close()
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 def tls_stall_bounded_test() -> None:
     """A stalling TLS helper must fail within the end-to-end deadline,
     not hang the forwarder forever.
@@ -669,6 +734,7 @@ def tls_stall_bounded_test() -> None:
     cfg = tmp / "config.json"
     cfg.write_text(json.dumps({
         "api_key": API_KEY, "user_token": USER_TOKEN,
+        "proxy_addr": PROXY_ADDR,
         "api_url": f"https://127.0.0.1:{stall_port}/1/tlm/bulk",
         "spool_dir": str(tmp / "spool"), "metrics_path": str(tmp / "metrics.json"),
         "feed_socket": str(feed_sock), "cadence_driving_ms": 200,
@@ -725,4 +791,5 @@ if __name__ == "__main__":
     stall_no_duplicates_test()
     stale_sample_fresh_receipt_test()
     nan_inf_fields_test()
+    proxy_unavailable_fails_closed_test()
     tls_stall_bounded_test()

@@ -1,5 +1,6 @@
 {
   "api_key": "YOUR_TELEMETRY_API_KEY",
   "user_token": "YOUR_USER_TOKEN",
-  "car_model": ""
+  "car_model": "",
+  "proxy_addr": "127.0.0.1:18080"
 }

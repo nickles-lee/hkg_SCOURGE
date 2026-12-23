@@ -18,7 +18,11 @@ import time
 import urllib.request
 from pathlib import Path
 
+from connect_proxy import ConnectProxy
+
 ROOT = Path(__file__).resolve().parents[1]
+PROXY = ConnectProxy()
+PROXY_ADDR = PROXY.addr
 REPO = ROOT.parents[1]
 ABRP = ROOT / "build" / "abrp-forwarder"
 PT = REPO / "packages" / "power-telemetry" / "src" / "power-telemetryd"
@@ -93,6 +97,7 @@ def main():
     cfg = tmp / "config.json"
     cfg.write_text(json.dumps({
         "api_key": "test-key", "user_token": "test-token",
+        "proxy_addr": PROXY_ADDR,
         "api_url": f"http://127.0.0.1:{api_port}/1/tlm/bulk",
         "spool_dir": str(tmp / "spool"), "metrics_path": str(tmp / "metrics.json"),
         "feed_socket": str(feed_sock), "cadence_driving_ms": 200,

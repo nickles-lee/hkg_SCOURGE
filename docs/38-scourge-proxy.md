@@ -2,7 +2,7 @@
 
 TARGET: Ioniq 5 Gen5W_L (Linux), firmware 260128 (EU).
 
-**Status: source-only WIP. Twenty-six Rust unit tests and host/isolated-netns integration tests pass. No managed package, Network app integration, direct-egress firewall, or car validation is claimed.**
+**Status: packaged WIP. The `proxy` schema-2 runtime package, service unit, netpolicy loopback inventory entries, and `scourge.proxy@1` capability are present; `abrp` 0.2.0 requires that capability and routes its API posts through the proxy. Twenty-six proxy Rust unit tests, five proxy Python integration tests, and ABRP's proxy forward/fail-closed host tests pass. No Network app integration, direct-egress firewall, or car validation is claimed.**
 
 ## 1. Purpose
 
@@ -97,10 +97,26 @@ Covered offline and in isolated user/network namespaces:
 
 The netns test uses generated throwaway certificates and virtual addresses. It is not evidence about the vendor kernel, physical USB/WLAN hardware, or the car's modem. The crate also builds for `x86_64-unknown-linux-musl` as a static executable with the pinned builder toolchain.
 
-## 6. Remaining gates
+## 6. Package and adoption
+
+- `packages/proxy` installs `/app/share/scourge/packages/proxy/bin/scourge-proxy`,
+  enables `scourge-proxy.service`, listens only on `127.0.0.1:18080` and
+  `127.0.0.1:18081`, and provides `scourge.proxy@1`.
+- Both ports are registered as loopback-only in `docs/28` and the manager's
+  `netpolicy::INVENTORY`.
+- `packages/abrp` 0.2.0 declares `scourge.proxy@1` and orders its service
+  after/wants `scourge-proxy.service`; all ABRP API POSTs use loopback
+  CONNECT, and a closed/missing proxy fails the POST without direct fallback.
+- Build/bundle with `make -C packages/proxy manifest`,
+  `make -C packages/proxy test`, and
+  `sh packages/proxy/scripts/build_bundle.sh`. A disposable manager fixture
+  installed synthetic `power-telemetry`, then the real `proxy` bundle, then
+  the real `abrp` bundle; removing `proxy` was refused because installed
+  `abrp` requires `scourge.proxy@1`.
+
+## 7. Remaining gates
 
 1. Choose and validate direct-egress denial on the vendor kernel; do not represent proxy configuration alone as enforcement for arbitrary apps.
-2. Add the managed service/package and register its loopback listeners in docs/28 and the netpolicy inventory.
-3. Add Network app selection and a root-owned configuration handoff.
-4. Add SSH/ProxyCommand and adopt manager fetch, ABRP, Weather, and Traffic without weakening their existing origin, redirect, TLS, offline, and digest checks.
-5. Run privileged vendor-kernel/VM tests and the owner-approved parked-car procedure, including physical interface evidence and unchanged modem counters after Pi/approved-path loss.
+2. Add Network app selection and a root-owned configuration handoff.
+3. Add SSH/ProxyCommand and adopt manager fetch, Weather, and Traffic without weakening their existing origin, redirect, TLS, offline, and digest checks.
+4. Run privileged vendor-kernel/VM tests and the owner-approved parked-car procedure, including physical interface evidence and unchanged modem counters after Pi/approved-path loss.

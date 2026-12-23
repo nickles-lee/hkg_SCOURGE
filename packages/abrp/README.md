@@ -13,20 +13,22 @@ metrics default to the `/log_data` partition, not `/rw_data`.
 - Status/coverage: `127.0.0.1:8099/status` and `/health` (includes effective `paths` and `spool_max_bytes`).
 - Default driving cadence: **3 s**; charging 60 s; parked 24 h; state changes
   emit immediately.
-- Requires `scourge.power-telemetry@1`.
+- Requires `scourge.power-telemetry@1` and `scourge.proxy@1`.
+- `proxy_addr` defaults to `127.0.0.1:18080` and must be loopback IPv4.
 
 Credentials are never committed or printed.
 
 ## Status
 
-WIP / offline-validated and deployed to the owner's car as 0.1.1.  0.1.0
-was live-verified against the real ABRP endpoint; 0.1.1's storage/version
-and boot-fix service checks are on-car evidence, with the owner confirming
-on 2026-12-22 that the deployed forwarder works properly after boot; full
-car-validation sign-off is still pending.  The package is not installed by
-this document.  See [`docs/36-abrp-forwarder.md`](../../docs/36-abrp-forwarder.md)
-for the API contract, buffer state machine, coverage definition, security and
-validation status.
+WIP: **0.2.0** routes all API POSTs through the `scourge-proxy` loopback
+CONNECT proxy and has host tests for proxy forwarding and fail-closed behavior
+when the proxy is unavailable. It has not been deployed or validated on the
+car. The earlier **0.1.1** forwarder was deployed to the owner's car and its
+storage/version and boot-fix checks were observed there; full car-validation
+sign-off was still pending. See
+[`docs/36-abrp-forwarder.md`](../../docs/36-abrp-forwarder.md) for the API
+contract, proxy transport, buffer state machine, coverage definition, security
+and validation status.
 
 ## Build and test
 

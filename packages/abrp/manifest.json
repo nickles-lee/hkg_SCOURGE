@@ -1,10 +1,10 @@
 {
   "schema": 2,
   "id": "abrp",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "lineage": "scourge.abrp",
   "display_name": "ABRP Telemetry",
-  "description": "A Better Routeplanner telemetry forwarder with memory/spool buffering and coverage metrics.",
+  "description": "A Better Routeplanner telemetry forwarder routed through scourge-proxy with memory/spool buffering and coverage metrics.",
   "class": "runtime",
   "scope": "package",
   "firmware": [
@@ -21,26 +21,26 @@
   "payload": [
     {
       "path": "bin/abrp-forwarder",
-      "sha256": "1404c46b344c6ac954a7db24ae0183ae9151e1f39e5f6f569ff55e49e9a711eb",
-      "size": 936696
+      "sha256": "c7b86a9629e419b90ba9941ba2593cf709be5b800b5222a56eb3e1ed14ee02b1",
+      "size": 971184
     },
     {
       "path": "systemd/abrp-forwarder.service",
-      "sha256": "9778689f99fb2d7288d0e79e16f7de6a9263e2b8a14e8d335a4eb0b23dea907b",
-      "size": 656
+      "sha256": "29abb40d310caec41cf5590ab65d592caf25f3655c72058b78ce4ffa128b1509",
+      "size": 700
     },
     {
       "path": "config.example.json",
-      "sha256": "ac4e060c81ee38ffbc3ab2e7a2ea883548c803edffd6e1edd969368c492cd0bd",
-      "size": 96
+      "sha256": "7b76f5d3fb45ea062583f024e7d079d6ae5b827180e315d832ddb1646646d2c9",
+      "size": 131
     }
   ],
   "files": [
     {
       "payload": "bin/abrp-forwarder",
       "destination": "/app/share/scourge/packages/abrp/bin/abrp-forwarder",
-      "sha256": "1404c46b344c6ac954a7db24ae0183ae9151e1f39e5f6f569ff55e49e9a711eb",
-      "size": 936696,
+      "sha256": "c7b86a9629e419b90ba9941ba2593cf709be5b800b5222a56eb3e1ed14ee02b1",
+      "size": 971184,
       "mode": 493,
       "uid": 0,
       "gid": 0,
@@ -51,8 +51,8 @@
     {
       "payload": "systemd/abrp-forwarder.service",
       "destination": "/etc/systemd/system/abrp-forwarder.service",
-      "sha256": "9778689f99fb2d7288d0e79e16f7de6a9263e2b8a14e8d335a4eb0b23dea907b",
-      "size": 656,
+      "sha256": "29abb40d310caec41cf5590ab65d592caf25f3655c72058b78ce4ffa128b1509",
+      "size": 700,
       "mode": 420,
       "uid": 0,
       "gid": 0,
@@ -63,8 +63,8 @@
     {
       "payload": "config.example.json",
       "destination": "/app/share/scourge/packages/abrp/config.example.json",
-      "sha256": "ac4e060c81ee38ffbc3ab2e7a2ea883548c803edffd6e1edd969368c492cd0bd",
-      "size": 96,
+      "sha256": "7b76f5d3fb45ea062583f024e7d079d6ae5b827180e315d832ddb1646646d2c9",
+      "size": 131,
       "mode": 420,
       "uid": 0,
       "gid": 0,
@@ -104,6 +104,10 @@
       {
         "name": "scourge.power-telemetry",
         "version": 1
+      },
+      {
+        "name": "scourge.proxy",
+        "version": 1
       }
     ],
     "conflicts": [],
@@ -118,9 +122,9 @@
   "validation": {
     "level": "wip",
     "facets": [
-      "host forwarder tests with mock ABRP server",
-      "manager plan/apply (offline)",
-      "on-car 0.1.0 live send and 0.1.1 storage/version smoke; full sign-off pending"
+      "host forwarder tests through a loopback CONNECT proxy",
+      "manager plan/apply (offline); requires scourge.power-telemetry@1 and scourge.proxy@1",
+      "0.2.0 proxy adoption and package deployment car-pending"
     ]
   }
 }

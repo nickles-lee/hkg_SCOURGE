@@ -78,6 +78,8 @@ LOOPBACK_ONLY_PORTS = {
     ("tcp", 8097): "Pi Netbridge status/control API",
     ("tcp", 8098): "power telemetry snapshot/status API",
     ("tcp", 8099): "ABRP forwarder status/coverage API",
+    ("tcp", 18080): "Egress proxy CONNECT/SOCKS5 listener",
+    ("tcp", 18081): "Egress proxy status API",
 }
 
 V4_LOOPBACK = re.compile(r"^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$")

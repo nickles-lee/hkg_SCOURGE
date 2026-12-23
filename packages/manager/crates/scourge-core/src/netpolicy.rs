@@ -219,6 +219,28 @@ pub const INVENTORY: &[ApprovedListener] = &[
         rationale: "ABRP forwarder status/coverage API; loopback only",
     },
     ApprovedListener {
+        owner: "scourge.proxy",
+        unit: "scourge-proxy.service",
+        executable: "/app/share/scourge/packages/proxy/bin/scourge-proxy",
+        protocol: "tcp",
+        interface: "lo",
+        address: "127.0.0.1",
+        port: 18080,
+        scope: ListenScope::Loopback,
+        rationale: "Egress proxy CONNECT/SOCKS5 listener; loopback only",
+    },
+    ApprovedListener {
+        owner: "scourge.proxy",
+        unit: "scourge-proxy.service",
+        executable: "/app/share/scourge/packages/proxy/bin/scourge-proxy",
+        protocol: "tcp",
+        interface: "lo",
+        address: "127.0.0.1",
+        port: 18081,
+        scope: ListenScope::Loopback,
+        rationale: "Egress proxy status API; loopback only",
+    },
+    ApprovedListener {
         owner: "scourge.airplay",
         unit: "airplay-receiver.service",
         executable: "/app/share/scourge/packages/airplay/bin/airplay-supervisor",
@@ -1433,7 +1455,10 @@ mod tests {
         assert!(text.contains("iifname \"lo\" accept"), "{text}");
         assert!(text.contains("iifname \"wlan0\" tcp dport 7100 accept"), "{text}");
         assert!(text.contains("iifname != \"lo\" tcp dport"), "{text}");
-        for port in ["8091", "8092", "8094", "8095", "8096", "8097", "8098", "8099"] {
+        for port in [
+            "8091", "8092", "8094", "8095", "8096", "8097", "8098", "8099",
+            "18080", "18081",
+        ] {
             assert!(text.contains(port), "missing drop for {port}: {text}");
         }
         assert!(text.contains("udp dport 5353 accept"), "{text}");

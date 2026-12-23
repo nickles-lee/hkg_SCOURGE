@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 The SCOURGE Project contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+[Unit]
+Description=SCOURGE Egress Proxy (Ioniq 5 Gen5W)
+ConditionPathExists=/app/share/scourge/packages/proxy/bin/scourge-proxy
+After=local-fs.target
+
+[Service]
+Type=simple
+Environment=PATH=/bin:/sbin:/usr/bin:/usr/sbin
+# Root is required for SO_BINDTODEVICE. The default policy is usb0,wlan0 with
+# active default-route preference; listeners are loopback-only.
+ExecStart=/app/share/scourge/packages/proxy/bin/scourge-proxy --listen 127.0.0.1:18080 --status-listen 127.0.0.1:18081
+Restart=always
+RestartSec=3
+StandardOutput=null
+StandardError=null
+
+[Install]
+WantedBy=multi-user.target

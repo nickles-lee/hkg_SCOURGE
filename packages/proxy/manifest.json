@@ -1,0 +1,110 @@
+{
+  "schema": 2,
+  "id": "proxy",
+  "version": "0.1.0",
+  "lineage": "scourge.proxy",
+  "display_name": "SCOURGE Egress Proxy",
+  "description": "Loopback HTTP CONNECT and SOCKS5 egress proxy bound to approved car interfaces.",
+  "class": "runtime",
+  "scope": "package",
+  "firmware": [
+    "NE_E.EUR.S5W_L.001.001.260128"
+  ],
+  "arch": [
+    "x86_64"
+  ],
+  "manager_min": "0.8.0",
+  "protected": false,
+  "removable": true,
+  "requires_reboot": false,
+  "default_install": false,
+  "payload": [
+    {
+      "path": "bin/scourge-proxy",
+      "sha256": "6c49b52f6b08a235727f2667fd6670b8568b229e82d22752458995061c095dc2",
+      "size": 809576
+    },
+    {
+      "path": "systemd/scourge-proxy.service",
+      "sha256": "659fcc4faad5061215b208bad74a0bf4076d49098dd02ffd315d2c5c7b11b366",
+      "size": 691
+    }
+  ],
+  "files": [
+    {
+      "payload": "bin/scourge-proxy",
+      "destination": "/app/share/scourge/packages/proxy/bin/scourge-proxy",
+      "sha256": "6c49b52f6b08a235727f2667fd6670b8568b229e82d22752458995061c095dc2",
+      "size": 809576,
+      "mode": 493,
+      "uid": 0,
+      "gid": 0,
+      "prior": {
+        "kind": "absent"
+      }
+    },
+    {
+      "payload": "systemd/scourge-proxy.service",
+      "destination": "/etc/systemd/system/scourge-proxy.service",
+      "sha256": "659fcc4faad5061215b208bad74a0bf4076d49098dd02ffd315d2c5c7b11b366",
+      "size": 691,
+      "mode": 420,
+      "uid": 0,
+      "gid": 0,
+      "prior": {
+        "kind": "absent"
+      }
+    }
+  ],
+  "operations": [],
+  "services": [
+    {
+      "unit": "scourge-proxy.service",
+      "enable": true,
+      "start": "try",
+      "listen": [
+        {
+          "protocol": "tcp",
+          "address": "127.0.0.1",
+          "port": 18080,
+          "scope": "loopback"
+        },
+        {
+          "protocol": "tcp",
+          "address": "127.0.0.1",
+          "port": 18081,
+          "scope": "loopback"
+        }
+      ]
+    }
+  ],
+  "permissions": {
+    "micom": []
+  },
+  "data": [],
+  "relations": {
+    "provides": [
+      {
+        "name": "scourge.proxy",
+        "version": 1
+      }
+    ],
+    "requires": [],
+    "conflicts": [],
+    "replaces": []
+  },
+  "system_changes": [],
+  "adopt": [],
+  "ui": {
+    "tiles": [],
+    "contributions": []
+  },
+  "validation": {
+    "level": "wip",
+    "facets": [
+      "host unit and isolated-netns interface-egress tests",
+      "manager plan/apply (offline)",
+      "vendor-kernel and parked-car validation pending"
+    ]
+  }
+}
