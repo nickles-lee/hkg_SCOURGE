@@ -1,0 +1,140 @@
+{
+  "schema": 2,
+  "generated_by": "packages/sigless/scripts/build_patch_table.py",
+  "kinds": {
+    "launcher": {
+      "label": "AppLauncher",
+      "path": "/app/bin/AppLauncher",
+      "entries": [
+        {
+          "stock_sha256": "c8d6d56bc254ad0731e81f40bd83aa9b3be6b49bcbd8efb291157a06c4a84268",
+          "patched_sha256": "d00efd1363dcaef2c3c5b3c5aefc01d0eea99dce84d60647ab036ce65113e2e0",
+          "size": 407720,
+          "firmware": [
+            "NE_E.EUR.S5W_L.001.001.260128"
+          ],
+          "validation": "car-validated build-5 chain (docs/17); applier offline-only",
+          "patches": [
+            {
+              "name": "FUN_00115b50",
+              "offset": 88912,
+              "expect_hex": "4157be1000000041",
+              "patch_hex": "b801000000c3"
+            },
+            {
+              "name": "FUN_00112100",
+              "offset": 73984,
+              "expect_hex": "4157415641554154",
+              "patch_hex": "b801000000c3"
+            }
+          ]
+        }
+      ]
+    },
+    "appupgrade": {
+      "label": "AppUpgrade",
+      "path": "/app/bin/AppUpgrade",
+      "entries": [
+        {
+          "stock_sha256": "5295c6e4c41fb9c03760cf006c58b66fcd11aeb4e6e889af6e31b062549b6df0",
+          "patched_sha256": "9dda8c03077ff59043d412dd4c351b197247788b97c9a66056792d9c0d3eebf0",
+          "size": 10787256,
+          "firmware": [
+            "NE_E.EUR.S5W_L.001.001.260128"
+          ],
+          "validation": "car-validated build-5 chain (docs/17); applier offline-only",
+          "patches": [
+            {
+              "name": "FUN_002f5a00",
+              "offset": 2086500,
+              "expect_hex": "415455534883ec50",
+              "patch_hex": "31c0c3"
+            },
+            {
+              "name": "FUN_002f5b60",
+              "offset": 2086852,
+              "expect_hex": "4883ec1864488b04",
+              "patch_hex": "31c0c3"
+            },
+            {
+              "name": "FUN_002f5ba0",
+              "offset": 2086916,
+              "expect_hex": "554889f531f65348",
+              "patch_hex": "31c0c3"
+            },
+            {
+              "name": "FUN_002f5c40",
+              "offset": 2087076,
+              "expect_hex": "554889f5534883ec",
+              "patch_hex": "31c0c3"
+            },
+            {
+              "name": "FUN_0028f5a0",
+              "offset": 7346024,
+              "expect_hex": "415455534883ec50",
+              "patch_hex": "31c0c3"
+            }
+          ]
+        }
+      ]
+    },
+    "scomo": {
+      "label": "AppScomoDM",
+      "path": "/app/bin/AppScomoDM",
+      "entries": [
+        {
+          "stock_sha256": "c44da21eb39987e88d71c648f625338722b8458f0ff8ecfe29e3321cf6d62046",
+          "patched_sha256": "b2467b2b7cdf18b4e470b36083867411cae3b9d047739959141b333e5fa1e596",
+          "size": 1934752,
+          "firmware": [
+            "NE_E.EUR.S5W_L.001.001.260128"
+          ],
+          "validation": "car-validated build-5 chain (docs/17); applier offline-only",
+          "patches": [
+            {
+              "name": "FUN_001e3430",
+              "offset": 930864,
+              "expect_hex": "4883ec1864488b0425",
+              "patch_hex": "31c0c3"
+            },
+            {
+              "name": "FUN_001e3470",
+              "offset": 930928,
+              "expect_hex": "554889f531f65348",
+              "patch_hex": "31c0c3"
+            }
+          ]
+        }
+      ]
+    },
+    "dmclient": {
+      "label": "AppDMClient",
+      "path": "/app/bin/AppDMClient",
+      "entries": [
+        {
+          "stock_sha256": "9a1fb796d7ac24fcce71c16e3dbee9306c888f43e705ee081f41b7d473978bd0",
+          "patched_sha256": "e59259a16d3025d07a9f790a07e5eb4837df5cf69b05fcb2b3a64b281221fba5",
+          "size": 2226072,
+          "firmware": [
+            "NE_E.EUR.S5W_L.001.001.260128"
+          ],
+          "validation": "car-validated build-5 chain (docs/17); applier offline-only",
+          "patches": [
+            {
+              "name": "FUN_00221000",
+              "offset": 1183744,
+              "expect_hex": "4883ec1864488b0425",
+              "patch_hex": "31c0c3"
+            },
+            {
+              "name": "FUN_00221040",
+              "offset": 1183808,
+              "expect_hex": "554889f531f65348",
+              "patch_hex": "31c0c3"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

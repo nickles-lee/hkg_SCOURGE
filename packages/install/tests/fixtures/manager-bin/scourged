@@ -1,0 +1,6 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 The SCOURGE Project contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+# TEST-ONLY fixture stub for the scourged manager binary.  Never a car artifact.
+echo "scourge-fixture-stub: scourged invoked (test fixture, not a real binary)" >&2
+exit 0

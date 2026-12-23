@@ -1,0 +1,70 @@
+{
+  "schema": 1,
+  "name": "scourge-minimal-set",
+  "issue": 20,
+  "status": "WIP - offline/host + VM fixture validation only; not car-validated",
+  "contract": "packages/install/CONTRACT.md",
+  "plan": "docs/40-foreign-jailbreak-install.md",
+  "tiers": {
+    "A": "firmware image builds - full pin set in config/firmware_locks.env required, unchanged",
+    "B": "packages that patch system code - target binary sha256 must match a packages/sigless patch-table entry; unknown hash is a stop before any target write",
+    "C": "additive packages - new files in package-owned paths, new units/accounts, /rw_data config; no firmware pin (tested-firmware list informational only)"
+  },
+  "components": [
+    {
+      "name": "manager",
+      "tier": "C",
+      "source": "packages/manager",
+      "payload": "payload/bin/{scourge-pkg,scourged,scourge-launch,scourge-term} + payload/systemd/{scourged,scourge-term}.service + mandatory payload/update_gates.json (scourged.service SCOURGE_GATES)",
+      "target": ["/app/share/scourge/bin", "/app/share/scourge/update_gates.json", "/etc/systemd/system"],
+      "notes": "package manager + daemon + selector + local terminal; state in /rw_data/scourge; loopback-only control plane (docs/28)"
+    },
+    {
+      "name": "run_stuff-loader",
+      "tier": "C",
+      "source": "payload/rootfs/etc/initial_root + payload/rootfs/etc/systemd/system",
+      "payload": "payload/loader/{run_stuff_loader.sh,updater_guard.sh,initial-root-failsafe.service}",
+      "target": ["/etc/initial_root", "/etc/systemd/system", "/etc/systemd/system/multi-user.target.wants"],
+      "notes": "installed fresh by the bootstrap on foreign platforms; afterwards the standing root door and recovery path (docs/06). updater_guard.sh is the legacy size-gated stub re-applier: it no-ops on binaries whose size does not match the build-5 pins; the hash-dispatched sigless table is the authoritative Tier B mechanism on foreign firmware"
+    },
+    {
+      "name": "networking",
+      "tier": "C",
+      "source": "packages/wifi core (headless slice only)",
+      "payload": "payload/network/bin/{wifi_daemon,dropbearmulti} + payload/network/systemd/wifi-daemon.service",
+      "target": ["/rw_data/wifi", "/etc/systemd/system", "/etc/passwd", "/etc/passwd.legacy", "/etc/passwd.secure", "/etc/shadow", "/etc/shadow.Global"],
+      "notes": "headless first: radio/firewall/dropbear SSH owned by the wifi core; car account added to existing passwd/shadow templates with backup records; optional wifi.txt/authorized_keys import from the stick root; skipped entirely on NDG coexistence (wlan0/wpa_supplicant/SSH conflict); no QML/AppHomeScreen changes"
+    },
+    {
+      "name": "sigless-patches",
+      "tier": "B",
+      "source": "packages/sigless",
+      "payload": "payload/sigless/{apply_patch.sh,patch_table.tsv} (+ apply_patch.py/patch_table.json for host tooling)",
+      "kinds": ["launcher", "appupgrade", "scomo", "dmclient"],
+      "target": ["/app/bin/AppLauncher", "/app/bin/AppUpgrade", "/app/bin/AppScomoDM", "/app/bin/AppDMClient"],
+      "notes": "hash-dispatched ELF patches via the POSIX-sh on-unit applier (vendor rootfs has no python3); preflighted read-only before any target write; unknown hash stops with kind/path/sha256 + docs/10 derivation hint; patches are kept on uninstall (patches=kept-protected)"
+    },
+    {
+      "name": "desmack",
+      "tier": "B",
+      "source": "packages/sigless (apply_smack.sh + smack_table.tsv generated from update_gates.json by build_smack_table.py)",
+      "payload": "payload/sigless/{apply_smack.sh,smack_table.tsv} (table generated from the mandatory payload/update_gates.json at build time)",
+      "target": ["/etc/smack_setup.sh", "/etc/smack_permissive"],
+      "notes": "state detected from actual files: SINON state needs # SINON SMACK OVERRIDE AND bringup-switch in /etc/smack_setup.sh (verify-only); flag state needs /etc/smack_permissive + the full /etc/smack_permissive anchor in smack_setup.sh. All other states use the hash-dispatched POSIX-sh applier: sh apply_smack.sh --table smack_table.tsv --fs-root DIR [--apply] (read-only default; key=value status=already-permissive|would-apply|applied|FAIL, exit 0/1). Install runs --apply: already-permissive -> verify-only, applied -> desmack=OK/sigfree=OK. Applied BEFORE the sigless patches and Tier C so a DeSMACK failure leaves no sigless/Tier C writes; preflight runs the applier read-only for every non-SINON state and maps FAILs to desmack-preflight-* before any target write; noop/verify require read-only status already-permissive and never trust the receipt. NO manager invocation (third review: real manager apply-builtin enforces the Park gate) — no Park gate, no vehicle.json, no SCOURGE_ASSUME_PARKED"
+    }
+  ],
+  "excluded_from_minimal_v1": [
+    "battery/tweaks QML (vendor-QML replacement = Tier B, hash-gated per version)",
+    "airplay",
+    "java",
+    "NDG modules as Scourge packages (longer-term workstream, docs/40 section 12)",
+    "UI tiles / HomeScreen adapter (follow the sigless launcher entry per firmware version)"
+  ],
+  "platforms": {
+    "native": "existing SCOURGE failsafe markers (/etc/initial_root/run_stuff_loader.sh or /etc/systemd/system/initial-root-failsafe.service)",
+    "sinon": "SINON markers (/etc/systemd/system/sinon.service or /app/share/sinon/sinon); entry via root-level payload.sh",
+    "usb2root": "usb2root markers (/rw_data/om/boot.sh or /rw_data/om); entry via launchers/usb2root-payload.sh scourge_start()",
+    "ndg": "coexistence only: NDG markers with no underlying jailbreak refuse the install (error=ndg-coexistence-only); underlying jailbreak + NDG markers skip networking (warning=ndg-wifi-conflict)",
+    "unknown": "no markers: refuse (error=unknown-platform), no target writes"
+  }
+}

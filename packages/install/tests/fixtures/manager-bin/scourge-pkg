@@ -1,0 +1,20 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 The SCOURGE Project contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+# TEST-ONLY fixture stub for the SCOURGE manager binary (packages/manager).
+# Records every invocation (args + selected env) to a log so host/VM tests can
+# assert whether the bootstrap invoked the manager at all.  Generic stub: the
+# bootstrap no longer invokes the manager for DeSMACK (third review — DeSMACK
+# runs through packages/sigless/scripts/apply_smack.sh with the generated
+# smack_table.tsv, no Park/vehicle-state dependency), so this stub only needs
+# to exist as an installable payload bin and log any call.  Never a car
+# artifact.
+LOG=${SCOURGE_FIXTURE_CALL_LOG:-${SCOURGE_ROOT:-/tmp}/fixture-manager-calls.log}
+mkdir -p "$(dirname "$LOG")" 2>/dev/null || true
+{
+    echo "call: scourge-pkg $*"
+    echo "env: SCOURGE_ROOT=${SCOURGE_ROOT:-} SCOURGE_FS_ROOT=${SCOURGE_FS_ROOT:-} SCOURGE_NO_SYSTEMD=${SCOURGE_NO_SYSTEMD:-} SCOURGE_NO_REMOUNT=${SCOURGE_NO_REMOUNT:-}"
+} >> "$LOG" 2>/dev/null || true
+echo "status=OK"
+echo "action=${1:-noop}"
+exit 0

@@ -1,0 +1,104 @@
+{
+  "schema": 2,
+  "generated_by": "packages/install/tests/fixtures/gen_fixtures.py (TEST-ONLY synthetic fixtures)",
+  "kinds": {
+    "launcher": {
+      "label": "AppLauncher",
+      "path": "/app/bin/AppLauncher",
+      "entries": [
+        {
+          "stock_sha256": "aa24003823f87594cc23f94d2146cb4b7654db2704d2e0b4994c36fb47ff61b1",
+          "patched_sha256": "40e9ad262b7180a68c2fd8cc9ea8691b3898eca7e1c5cde625b2fb0e9ae79f02",
+          "size": 256,
+          "firmware": [
+            "FIXTURE"
+          ],
+          "validation": "synthetic fixture entry for host/VM tests only; not car-validated",
+          "patches": [
+            {
+              "name": "FIX_LAUNCHER_A",
+              "offset": 32,
+              "expect_hex": "deadbeefcafe",
+              "patch_hex": "b801000000c3"
+            },
+            {
+              "name": "FIX_LAUNCHER_B",
+              "offset": 64,
+              "expect_hex": "0badf00dbaad",
+              "patch_hex": "b801000000c3"
+            }
+          ]
+        }
+      ]
+    },
+    "appupgrade": {
+      "label": "AppUpgrade",
+      "path": "/app/bin/AppUpgrade",
+      "entries": [
+        {
+          "stock_sha256": "81a954ede1bc1c0b5bb4a00b57240d75b1dc050327a0c1e8f3dbe57852bece45",
+          "patched_sha256": "348eb9bab8be122307eade8059a187d40a1972f94e9388f23edc39315c787d0e",
+          "size": 256,
+          "firmware": [
+            "FIXTURE"
+          ],
+          "validation": "synthetic fixture entry for host/VM tests only; not car-validated",
+          "patches": [
+            {
+              "name": "FIX_APPUPGRADE_A",
+              "offset": 32,
+              "expect_hex": "deadbeefcafe",
+              "patch_hex": "31c0c3"
+            }
+          ]
+        }
+      ]
+    },
+    "scomo": {
+      "label": "AppScomoDM",
+      "path": "/app/bin/AppScomoDM",
+      "entries": [
+        {
+          "stock_sha256": "13cc069fb8ff2a971ec5ef51c9e991df2a1b3bcc12985ddeb2eccd09f142636e",
+          "patched_sha256": "f50982f0e1423122179068601c96df772bef303b35f9affbce3d7d7555a773ec",
+          "size": 256,
+          "firmware": [
+            "FIXTURE"
+          ],
+          "validation": "synthetic fixture entry for host/VM tests only; not car-validated",
+          "patches": [
+            {
+              "name": "FIX_SCOMO_A",
+              "offset": 48,
+              "expect_hex": "deadbeefcafe",
+              "patch_hex": "31c0c3"
+            }
+          ]
+        }
+      ]
+    },
+    "dmclient": {
+      "label": "AppDMClient",
+      "path": "/app/bin/AppDMClient",
+      "entries": [
+        {
+          "stock_sha256": "df5a3b5949a26fb89819a7114e4e03f994276c7d1766e1139d9daa1d83a25ff7",
+          "patched_sha256": "753abf8add8f4a0464d67a78a1fce07827f36785541034284c460b9523b42504",
+          "size": 256,
+          "firmware": [
+            "FIXTURE"
+          ],
+          "validation": "synthetic fixture entry for host/VM tests only; not car-validated",
+          "patches": [
+            {
+              "name": "FIX_DMCLIENT_A",
+              "offset": 48,
+              "expect_hex": "deadbeefcafe",
+              "patch_hex": "31c0c3"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}
