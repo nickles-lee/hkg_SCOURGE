@@ -12,7 +12,11 @@ power-telemetryd) was deployed and live-checked on 2026-12-16.  The unit's
 ordering after `power-telemetryd.service` and missing `ConditionPathExists`
 fixed the systemd 225 boot cycle; the reordered 0.1.1 service was verified
 active/enabled on 2026-12-18 and the owner confirmed it worked after boot on
-2026-12-22.  It consumes the `power-telemetry` feed documented in docs/35.
+2026-12-22.  It consumes the `power-telemetry` feed documented in docs/35. The
+2026-12-22 source hardening (sample-timestamp freshness, non-finite field
+filtering and one bounded TLS deadline) is offline/host-tested only; the exact
+rebuilt manifest is not recorded as car-deployed. For the manager-first
+install/migration flow see `docs/38-installation-and-migration.md`.
 
 ## 1. What it sends
 
@@ -95,12 +99,16 @@ mode transitions (driving ↔ charging ↔ parked) and every 60 s while charging
 or 24 h while parked when nothing changes.
 
 The feed is consumed continuously; the forwarder has no input read timers of
-its own beyond the 3 s driving slot clock.  If the feed is missing or stale
-for more than 4.5 s, the mode becomes `other`; driving coverage is counted
-from the last valid speed sample and missing points are not fabricated.  A
-slow or stalled POST never replays one feed sample as duplicate points: missed
-driving slots stay as missed coverage and at most one point is collected from
-the latest new feed sample.
+its own beyond the 3 s driving slot clock. A record is fresh only when it was
+received within 4.5 s **and** its own sample `utc_ms` is within 4.5 s of the
+current UTC (missing, future-beyond-5-s-skew or absurdly old timestamps are
+not fresh). So a recently received but stale/replayed sample cannot drive a
+slot. If the feed is missing or stale for more than 4.5 s, the mode becomes
+`other`; driving coverage is counted from the last valid speed sample and
+missing points are not fabricated. A slow or stalled POST never replays one
+feed sample as duplicate points: missed driving slots stay as missed coverage
+and at most one point is collected from the latest new feed sample. Non-finite
+numeric fields are omitted from a point rather than emitted as invalid JSON.
 
 ## 4. Buffer state machine and SSD behaviour
 
@@ -156,9 +164,10 @@ while replay after a crash can re-send and re-count the current segment
   connection to the pre-established proxy tunnel, so OpenSSL does not need
   proxy-specific flags. No vendor key material is shipped; the forwarder
   remains a single static-musl Rust binary with no new runtime crates.
-- Every request uses `Connection: close`; responses are capped at 64 KiB and
-  the TLS read/open and child wait share an 8 s deadline (process killed on
-  timeout). Proxy CONNECT itself has bounded connect/read/write timeouts.
+- Every request uses `Connection: close`; responses are capped at 64 KiB.
+  One end-to-end 8 s deadline covers the stdin write, stdout read and child
+  wait; a timeout kills and reaps the helper instead of blocking forever.
+  Proxy CONNECT itself has bounded connect/read/write timeouts.
 
 ## 7. Package, build and tests
 
@@ -176,8 +185,9 @@ while replay after a crash can re-send and re-count the current segment
   CONNECT proxy, Unix feed and mock HTTP server; covers proxy-routed live
   path/no spool writes, outage spill/segment rotation/drain with ≤10 points
   per POST, parked transition and metrics persistence, config
-  permission/secret-output checks, proxy-unavailable fail-closed behavior,
-  and bounded TLS helper timeout.
+  permission/secret-output checks, sample-timestamp freshness, non-finite
+  field filtering, proxy-unavailable fail-closed behavior, and bounded TLS
+  helper timeout.
 
 Validation matrix:
 
@@ -192,3 +202,4 @@ Validation matrix:
 | 0.1.1 /log_data spool + 25 MiB cap | deployed to the car 2026-12-16; `/status` reports `/log_data/scourge/abrp/{spool,metrics.json}` and `spool_max_bytes=26214400`; metrics migrated and `/rw_data/abrp` holds only `config.json` |
 | 0.1.1 boot ordering / on-car operation | active/enabled after boot verified 2026-12-18; owner-confirmed working properly 2026-12-22 |
 | 0.2.0 proxy adoption | host/package gates pass; not deployed or car-validated |
+| 2026-12-22 freshness/TLS/field-filter hardening | host tests pass offline; each emitted field is filtered for finiteness and one 8 s TLS deadline bounds all phases; exact rebuilt manifest not recorded as car-deployed |

@@ -1,4 +1,4 @@
-# 38 — scourge-proxy egress transport
+# 40 — scourge-proxy egress transport
 
 TARGET: Ioniq 5 Gen5W_L (Linux), firmware 260128 (EU).
 

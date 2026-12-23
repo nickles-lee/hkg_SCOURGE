@@ -42,4 +42,4 @@ The proxy requires root or `CAP_NET_RAW` for `SO_BINDTODEVICE`. It deliberately 
 
 This is not yet a transparent firewall. An application that ignores the proxy can still use ambient networking. Network app selection, managed service/package integration, SSH `ProxyCommand` support, manager/ABRP/Weather/Traffic adoption, direct-egress denial, and on-car modem-counter validation are separate follow-up gates.
 
-See `docs/38-scourge-proxy.md` for the protocol and validation contract.
+See `docs/40-scourge-proxy.md` for the protocol and validation contract.

@@ -44,4 +44,4 @@ The build uses the pinned toolchain and vendored manager crates under
 `third_party/rust/` (builder-only). The bundle is written to
 `packages/proxy/out/bundle/proxy/`.
 
-See `docs/38-scourge-proxy.md` for the protocol, policy, and validation contract.
+See `docs/40-scourge-proxy.md` for the protocol, policy, and validation contract.
