@@ -1,0 +1,7 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 The SCOURGE Project contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+# TEST-ONLY fixture stub for the dropbearmulti binary (packages/wifi).
+# Never a car artifact.
+echo "dropbearmulti fixture stub invoked (test only)" >&2
+exit 0

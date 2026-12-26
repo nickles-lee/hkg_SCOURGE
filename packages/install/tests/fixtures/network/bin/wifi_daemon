@@ -1,0 +1,11 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 The SCOURGE Project contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+# TEST-ONLY fixture stub for the wifi_daemon binary (packages/wifi).
+# Supports --import-file as a no-op so install-network.sh import paths run.
+# Never a car artifact.
+case ${1:-} in
+    --import-file) exit 0 ;;
+esac
+echo "wifi_daemon fixture stub invoked (test only)" >&2
+exit 0

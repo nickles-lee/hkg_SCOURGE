@@ -1,0 +1,13 @@
+KIND	launcher	AppLauncher	/app/bin/AppLauncher
+ENTRY	launcher	aa24003823f87594cc23f94d2146cb4b7654db2704d2e0b4994c36fb47ff61b1	40e9ad262b7180a68c2fd8cc9ea8691b3898eca7e1c5cde625b2fb0e9ae79f02	256	FIXTURE	synthetic fixture entry for host/VM tests only; not car-validated
+PATCH	launcher	aa24003823f87594cc23f94d2146cb4b7654db2704d2e0b4994c36fb47ff61b1	FIX_LAUNCHER_A	32	deadbeefcafe	b801000000c3	\270\001\000\000\000\303
+PATCH	launcher	aa24003823f87594cc23f94d2146cb4b7654db2704d2e0b4994c36fb47ff61b1	FIX_LAUNCHER_B	64	0badf00dbaad	b801000000c3	\270\001\000\000\000\303
+KIND	appupgrade	AppUpgrade	/app/bin/AppUpgrade
+ENTRY	appupgrade	81a954ede1bc1c0b5bb4a00b57240d75b1dc050327a0c1e8f3dbe57852bece45	348eb9bab8be122307eade8059a187d40a1972f94e9388f23edc39315c787d0e	256	FIXTURE	synthetic fixture entry for host/VM tests only; not car-validated
+PATCH	appupgrade	81a954ede1bc1c0b5bb4a00b57240d75b1dc050327a0c1e8f3dbe57852bece45	FIX_APPUPGRADE_A	32	deadbeefcafe	31c0c3	\061\300\303
+KIND	scomo	AppScomoDM	/app/bin/AppScomoDM
+ENTRY	scomo	13cc069fb8ff2a971ec5ef51c9e991df2a1b3bcc12985ddeb2eccd09f142636e	f50982f0e1423122179068601c96df772bef303b35f9affbce3d7d7555a773ec	256	FIXTURE	synthetic fixture entry for host/VM tests only; not car-validated
+PATCH	scomo	13cc069fb8ff2a971ec5ef51c9e991df2a1b3bcc12985ddeb2eccd09f142636e	FIX_SCOMO_A	48	deadbeefcafe	31c0c3	\061\300\303
+KIND	dmclient	AppDMClient	/app/bin/AppDMClient
+ENTRY	dmclient	df5a3b5949a26fb89819a7114e4e03f994276c7d1766e1139d9daa1d83a25ff7	753abf8add8f4a0464d67a78a1fce07827f36785541034284c460b9523b42504	256	FIXTURE	synthetic fixture entry for host/VM tests only; not car-validated
+PATCH	dmclient	df5a3b5949a26fb89819a7114e4e03f994276c7d1766e1139d9daa1d83a25ff7	FIX_DMCLIENT_A	48	deadbeefcafe	31c0c3	\061\300\303

@@ -226,6 +226,14 @@ layer, not evidence; see `docs/37-vm-iteration.md` §7 and
 The Rust package manager (`packages/manager/`) provides hash-gated
 transactions, durable receipts, rollback/recovery, protected platform
 packages, a local root terminal backend, and the MICOM/log helper daemons.
+
+- **Cross-jailbreak installer (WIP, issue #20)** — `packages/install/`
+  installs the SCOURGE minimal set on SINON-, ERIS- or usb2root-rooted Gen5W_L
+  cars (native SCOURGE re-runs idempotently; NDG is coexistence-detected only),
+  with `packages/sigless/` providing the hash-dispatched patch table/appliers
+  for Tier B patches. Host tests and the `tools/vm` `foreign-*` fixture-state
+  scenarios pass; **not car-validated** (Phase 5 pin-policy codification and
+  car validation remain open). See `docs/40-foreign-jailbreak-install.md`.
 The recovery and day-2 operations contracts (`docs/30`, `docs/31`) are
 host/VM-tested only and **not car-validated**; recovery units ship as
 inventory only and car recovery remains car-pending. No automatic A/B

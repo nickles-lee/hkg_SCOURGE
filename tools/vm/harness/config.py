@@ -51,7 +51,10 @@ SCENARIO_NAMES = ('boot', 'usb-discovery', 'dbus-ready', 'dmclient-events',
                   'tweaks-debloat-plugins',
                   'package-manager-health', 'clean-image-boot',
                   'clean-image-lifecycle', 'clean-image-recovery',
-                  'clean-image-selfupdate')
+                  'clean-image-selfupdate',
+                  'foreign-sinon', 'foreign-usb2root', 'foreign-ndg',
+                  'foreign-native', 'foreign-unknown', 'foreign-ndg-overlay',
+                  'foreign-desmack', 'foreign-eris')
 
 
 def load_profile(name: str) -> dict:
@@ -111,6 +114,12 @@ def scenario_command(scenario: dict, profile: dict, graphics: str = 'patched-off
         return (VM / 'probes' / 'can-smoke.sh').read_text()
     if name == 'java-runtime':
         return (VM / 'probes' / 'java-runtime.sh').read_text()
+    if name in ('foreign-sinon', 'foreign-usb2root', 'foreign-ndg',
+                'foreign-native', 'foreign-unknown',
+                'foreign-ndg-overlay', 'foreign-desmack', 'foreign-eris'):
+        platform = name.split('-', 1)[1]
+        return (f'export FOREIGN_PLATFORM={platform}\n' +
+                (VM / 'probes' / 'foreign-install.sh').read_text())
     if name == 'recovery-reboot':
         return ("echo 'HARNESS_CHECK reboot-marker PASS'; sync; reboot -f\n")
     if name == 'recovery-no-space':
