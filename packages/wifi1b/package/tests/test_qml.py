@@ -67,6 +67,9 @@ class QmlTests(unittest.TestCase):
         self.assertIn('if (d.app !== "wifi" || d.backend !== "static_supplicant")', text)
         self.assertIn('carplayControl = d.carplay_control === "stock" ? "stock" : "wifi"', text)
         self.assertIn('text: "WiFi"', text)
+        self.assertIn("ssh ioniq@", text)
+        self.assertNotIn("ssh wifi@", text)
+        self.assertIn("property int carplayChannel: 149", text)
         self.assertIn("file:///app/share/AppHomeScreen/qml_eco3.0/component/"
                       "scourge-packages/wifi/assets/wifi_icon_n.png", text)
 

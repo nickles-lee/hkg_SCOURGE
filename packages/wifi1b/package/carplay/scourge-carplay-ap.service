@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 The SCOURGE Project contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+#
+# Ask wifi-daemon for its CarPlay AP at boot and seed the this-boot intent.
+# The daemon remains the owner of wlan0, DHCP, the firewall and usb0 SSH.
+
+[Unit]
+Description=SCOURGE wireless CarPlay - wifi CarPlay AP
+Documentation=file:/rw_data/wifi/carplay/README.md
+After=wifi-daemon.service
+Wants=wifi-daemon.service
+ConditionPathExists=/rw_data/wifi/carplay/iap2bt
+ConditionPathExists=/rw_data/wifi/carplay/scourge-carplay-ap.sh
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/rw_data/wifi/carplay/scourge-carplay-ap.sh
+TimeoutStartSec=240
+
+[Install]
+WantedBy=multi-user.target

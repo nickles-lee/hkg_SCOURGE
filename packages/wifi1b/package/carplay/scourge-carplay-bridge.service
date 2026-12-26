@@ -1,0 +1,28 @@
+# SPDX-FileCopyrightText: 2026 The SCOURGE Project contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+#
+# Prepare the patched vbtd, the libcpaac shim/AppProjection restart, the FIFOs
+# and iap2bt.conf. The AP is already up and owned by wifi-daemon.
+
+[Unit]
+Description=SCOURGE wireless CarPlay - transport/shim setup
+Documentation=file:/rw_data/wifi/carplay/README.md
+After=scourge-carplay-ap.service
+Requires=scourge-carplay-ap.service
+ConditionPathExists=/rw_data/wifi/carplay/iap2bt
+ConditionPathExists=/rw_data/wifi/carplay/libcpaac.so
+ConditionPathExists=/rw_data/wifi/carplay/vbtd-51.patched
+ConditionPathExists=/rw_data/wifi/carplay/scourge-carplay-bridge.sh
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# The shim bind must be visible to AppProjection, which is started by the
+# application launcher outside this unit. This unit must not gain a private
+# mount namespace (systemd 225 has no PrivateMounts=; do not add
+# ProtectSystem/PrivateTmp-style settings either).
+ExecStart=/rw_data/wifi/carplay/scourge-carplay-bridge.sh
+TimeoutStartSec=240
+
+[Install]
+WantedBy=multi-user.target

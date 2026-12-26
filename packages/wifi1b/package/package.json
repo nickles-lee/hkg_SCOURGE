@@ -1,13 +1,13 @@
 {
   "id": "wifi",
-  "display_name": "WiFi",
+  "display_name": "WiFi & Networking",
   "version": "0.9.0",
   "lineage": "scourge.wifi",
   "package_generation": 1,
-  "description": "WiFi client, CarPlay access point and SSH for the owner's Gen5W head unit.",
+  "description": "Monolithic networking package: WiFi client, 5 GHz CarPlay AP, key-only SSH on ioniq, USB-SSH, vendor mDNS coordination, and production wireless CarPlay transport.",
   "ports": {
     "http": 8093,
-    "ssh": 2224
+    "ssh": 2225
   },
   "source": {
     "legacy_package": "wifi1b",

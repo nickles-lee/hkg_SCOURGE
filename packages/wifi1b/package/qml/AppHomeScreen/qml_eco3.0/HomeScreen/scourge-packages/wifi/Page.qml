@@ -18,6 +18,8 @@ Item {
     // Adapter contract: a passive platform host may own visibility
     // and connect closeRequested; otherwise the page owns these hooks.
     property var pageHost: null
+    // Owner decision: this package is usable while moving; no Park gate.
+    property string drivingPolicy: "allow"
     property int qmlGeneration: 1
     // Networking sets embedded=true and a catalogued currentTab
     // section; the host then owns the tab strip and outer chrome.
@@ -158,7 +160,7 @@ Item {
     property string carplayPsk: ""
     property bool carplayPskSet: false
     property int carplayBand: 2
-    property int carplayChannel: 36
+    property int carplayChannel: 149
     property string carplayBtaddr: ""
     property string carplayId: ""
     property string daemonMessage: ""
@@ -420,8 +422,8 @@ Item {
     }
 
     function sshCommand() {
-        if (!sshPort) return "ssh wifi@<head-unit-ip> (port pending)"
-        return "ssh wifi@" + ipText() + " -p " + sshPort
+        if (!sshPort) return "ssh ioniq@<head-unit-ip> (port pending)"
+        return "ssh ioniq@" + ipText() + " -p " + sshPort
     }
 
     Timer {
@@ -1272,7 +1274,7 @@ Item {
                 QText {
                     x: 24
                     y: 116
-                    text: "Port " + root.sshPort + "  \u00b7  user wifi (key-only)"
+                    text: "Port " + root.sshPort + "  \u00b7  user ioniq (key-only)"
                     font.pixelSize: 22
                     color: "#B0B0B0"
                 }
@@ -1314,7 +1316,7 @@ Item {
                 QText {
                     x: 24
                     y: 58
-                    text: "User: wifi"
+                    text: "User: ioniq"
                     font.pixelSize: 24
                     color: "#FFFFFF"
                 }

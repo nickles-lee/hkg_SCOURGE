@@ -9,6 +9,16 @@ explicit, tested rename map. The manager-first lifecycle is
 [`docs/38-installation-and-migration.md`](../../../docs/38-installation-and-migration.md);
 this package remains WIP/offline-only and is not a car install instruction.
 
+**Owner monolithic build:** the package also carries the production
+wireless-CarPlay transport units (`carplay/`) for the owner's head unit. The
+patched `vbtd`, `iap2bt` and `libcpaac.so` shim are copied at build time from
+the owner's private `SCOURGE_CARPLAY_PAYLOAD` (never committed), and the
+generated manifest enables the AP/bridge/iap2bt service units. The owner build
+uses key-only SSH account `ioniq` (UID 0) on port 2225, defaults the CarPlay AP
+to 5 GHz channel 149, and opens its adapter page while moving
+(`drivingPolicy: "allow"`). The Networking host package owns the single Home
+Screen tile; this package supplies the four embedded provider sections.
+
 ## What this directory contains
 
 | Path | Purpose |
@@ -19,6 +29,7 @@ this package remains WIP/offline-only and is not a car install instruction.
 | `inventory/wifi1b.inventory.tsv` | exact Wifi1b adoption inventory (managed files, owner data, account records) |
 | `qml/…` | adapter-authoritative `Page.qml` and helpers (`Tile.qml` remains packaged for migration/compat but is not registered in `ui.tiles`; the Networking host tile owns the single Home Screen tile) |
 | `systemd/` | `wifi-daemon.service` and first-party drop-ins |
+| `carplay/` | production wireless-CarPlay boot scripts and systemd units |
 | `migrate/wifi_migrate.sh` | legacy Wifi1b → `wifi` migration, dry-run and rollback |
 | `scripts/` | source rename, manifest/inventory generation, icons, signing |
 | `tests/` | manifest, rename/build, QML-contract and fake-root migration tests |
@@ -26,18 +37,28 @@ this package remains WIP/offline-only and is not a car install instruction.
 ## Build
 
 Build needs an owner-supplied static `dropbearmulti` (the target unit has no
-toolchain) and, for a shipping bundle, the external Package Management signing
-key/key id. It never ships OEM bytes or keys:
+toolchain), the owner's built wireless-CarPlay payload directory
+(`SCOURGE_CARPLAY_PAYLOAD`, containing `iap2bt`, `libcpaac.so`,
+`vbtd-51.patched` and `SHA256SUMS`), and, for a shipping bundle, the external
+Package Management signing key/key id. It never ships OEM bytes or keys:
 
 ```sh
 cd packages/wifi1b/package
 make test    # offline manifest/generator, rename, QML-contract and fake-root migration tests
 
 SCOURGE_DROPBEAR=/path/to/dropbearmulti \
+SCOURGE_CARPLAY_PAYLOAD=/path/to/wireless-carplay-payload \
 SCOURGE_WIFI_SIGN_KEY=/path/to/owner-ed25519.pem \
 SCOURGE_WIFI_KEY_ID=<owner-key-id> \
   sh scripts/build_bundle.sh --out <bundle-dir>
 ```
+
+Set `SCOURGE_REQUIRE_CARPLAY_PINS=1` for a release build to enforce the pinned
+clean payload hashes (`iap2bt` `387f7d90…`, `libcpaac.so` `6b4454ed…`, patched
+`vbtd-51` `7be165…`). The 44.1 kHz AAC-LC `libcpaac.so` advertises stream 102
+at 44.1 kHz so wireless media takes the same `mainMedia44k` route as wired
+CarPlay; the package remains WIP/offline-validated until re-validated on the
+car.
 
 A shipping build must be signed and the signature verified by release
 tooling; the output includes `manifest.json`, `manifest.sig`, `payload/` and

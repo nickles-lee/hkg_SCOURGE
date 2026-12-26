@@ -32,12 +32,21 @@ class Phase1BPlanTests(unittest.TestCase):
             dropbear = tmp / "dropbearmulti"
             dropbear.write_text("test dropbear\n", encoding="utf-8")
             dropbear.chmod(0o755)
+            carplay = tmp / "carplay"
+            carplay.mkdir()
+            import hashlib
+            sums = []
+            for name in ("iap2bt", "libcpaac.so", "vbtd-51.patched"):
+                data = ("fake " + name + "\n").encode()
+                (carplay / name).write_bytes(data)
+                sums.append(hashlib.sha256(data).hexdigest() + "  " + name)
+            (carplay / "SHA256SUMS").write_text("\n".join(sums) + "\n")
             bundle = tmp / "bundle"
             build = subprocess.run(
                 ["sh", str(ROOT / "scripts/build_bundle.sh"),
                  "--profile", "fresh", "--dropbear", str(dropbear),
                  "--unsigned", "--out", str(bundle)],
-                env=dict(os.environ, SCOURGE_DROPBEAR=str(dropbear)),
+                env=dict(os.environ, SCOURGE_DROPBEAR=str(dropbear), SCOURGE_CARPLAY_PAYLOAD=str(carplay)),
                 capture_output=True, text=True)
             self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
             manifest_path = bundle / "manifest.json"

@@ -153,6 +153,70 @@
         "kind": "absent"
       },
       "optional": true
+    },
+    {
+      "payload": "carplay/iap2bt",
+      "destination": "/rw_data/wifi/carplay/iap2bt",
+      "mode": 493,
+      "prior": {
+        "kind": "absent"
+      }
+    },
+    {
+      "payload": "carplay/libcpaac.so",
+      "destination": "/rw_data/wifi/carplay/libcpaac.so",
+      "mode": 493,
+      "prior": {
+        "kind": "absent"
+      }
+    },
+    {
+      "payload": "carplay/vbtd-51.patched",
+      "destination": "/rw_data/wifi/carplay/vbtd-51.patched",
+      "mode": 493,
+      "prior": {
+        "kind": "absent"
+      }
+    },
+    {
+      "payload": "carplay/scourge-carplay-ap.sh",
+      "destination": "/rw_data/wifi/carplay/scourge-carplay-ap.sh",
+      "mode": 493,
+      "prior": {
+        "kind": "absent"
+      }
+    },
+    {
+      "payload": "carplay/scourge-carplay-bridge.sh",
+      "destination": "/rw_data/wifi/carplay/scourge-carplay-bridge.sh",
+      "mode": 493,
+      "prior": {
+        "kind": "absent"
+      }
+    },
+    {
+      "payload": "carplay/scourge-carplay-ap.service",
+      "destination": "/etc/systemd/system/scourge-carplay-ap.service",
+      "mode": 420,
+      "prior": {
+        "kind": "absent"
+      }
+    },
+    {
+      "payload": "carplay/scourge-carplay-bridge.service",
+      "destination": "/etc/systemd/system/scourge-carplay-bridge.service",
+      "mode": 420,
+      "prior": {
+        "kind": "absent"
+      }
+    },
+    {
+      "payload": "carplay/scourge-carplay-iap2bt.service",
+      "destination": "/etc/systemd/system/scourge-carplay-iap2bt.service",
+      "mode": 420,
+      "prior": {
+        "kind": "absent"
+      }
     }
   ]
 }

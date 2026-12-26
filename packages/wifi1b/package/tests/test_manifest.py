@@ -42,7 +42,7 @@ class ManifestTests(unittest.TestCase):
         manifest = json.loads((ROOT / "manifest.template.json").read_text(encoding="utf-8"))
         self.assertEqual(manifest["schema"], 2)
         self.assertEqual(manifest["id"], "wifi")
-        self.assertEqual(manifest["display_name"], "WiFi")
+        self.assertEqual(manifest["display_name"], "WiFi & Networking")
         self.assertEqual(manifest["lineage"], "scourge.wifi")
         self.assertEqual(manifest["class"], "app")
         self.assertEqual(manifest["scope"], "system")
@@ -50,12 +50,13 @@ class ManifestTests(unittest.TestCase):
             "legacy_id": "wifi1b", "inventory_path": "/rw_data/wifi1b"})
         self.assertIn("wifi1b", manifest["relations"]["replaces"])
         self.assertEqual(manifest["services"][0]["unit"], "wifi-daemon.service")
+        self.assertIn("scourge-carplay-ap.service", [x["unit"] for x in manifest["services"]])
         self.assertEqual(manifest["services"][0]["start"], "try")
         self.assertTrue(manifest["services"][0]["runtime_control"])
         changes = {c["kind"] for c in manifest["system_changes"]}
         self.assertIn("wifi-namespace-migrate", changes)
-        # The Networking host package owns the single Home Screen tile; this
-        # package only supplies the embedded provider pages.
+        # The Networking host package owns the single Home Screen tile; the
+        # wifi package only provides the embedded provider pages.
         self.assertEqual(manifest["ui"]["tiles"], [])
 
     def test_template_has_no_fake_hashes(self) -> None:

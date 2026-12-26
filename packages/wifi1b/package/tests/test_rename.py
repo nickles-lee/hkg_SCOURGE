@@ -51,14 +51,26 @@ class RenameTests(unittest.TestCase):
     def test_identity_constants(self) -> None:
         daemon = (self.src / "wifi_daemon.c").read_text(encoding="utf-8")
         self.assertIn('#define APP_DIR        "/rw_data/wifi"', daemon)
-        self.assertIn('"wifi:x:0:0:WiFi:/rw_data/wifi/home:/bin/sh"', daemon)
+        self.assertIn('"ioniq:x:0:0:SCOURGE SSH:/rw_data/wifi/home:/bin/sh"', daemon)
         self.assertTrue('\\"app\\":\\"wifi\\"' in daemon)
         self.assertTrue('radio_configure("", "");' in daemon)
         self.assertTrue('WIFI_APP_SSH' in daemon)
         self.assertTrue('WIFI_APP_CP' in daemon)
+        self.assertIn('dropbear_cmd(bin, sizeof(bin), false);',
+                      (self.src / "wifi_backend.inc").read_text())
+        self.assertIn('keygen ? "dropbearkey" : "dropbear"', daemon)
+        bridge = (ROOT / "carplay/scourge-carplay-bridge.sh").read_text(encoding="utf-8")
+        self.assertIn("printf 'connect_after_bt=3\\n'", bridge)
+        self.assertIn("printf 'connect_early=30\\n'", bridge)
         self.assertIn('"/run/wifi/active"', (self.src / "wifi_backend.inc").read_text())
         self.assertIn("/run/wifi/carplay/rx.sock",
                       (self.src / "carplay/cp_spp_rx.h").read_text())
+        self.assertIn("g_cfg.cp_channel = 149;", daemon)
+        self.assertIn("g_cfg.cp_band == 1 ? 6 : 149", daemon)
+        self.assertIn("if (ch < 36 || ch > 165) ch = 149;", daemon)
+        self.assertIn("/run/initial_root_usb/%s", daemon)
+        self.assertLess(daemon.index('find_usb_file("wifi.txt"'),
+                        daemon.index('find_usb_file("iphone_wifi.txt"'))
 
     def test_daemon_compiles_and_reports_wifi(self) -> None:
         binary = self.tmp / "wifi_daemon_test"

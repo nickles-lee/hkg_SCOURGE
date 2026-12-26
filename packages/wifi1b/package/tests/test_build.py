@@ -26,6 +26,15 @@ class BuildTests(unittest.TestCase):
         self.dropbear = self.tmp / "dropbearmulti"
         self.dropbear.write_text("test dropbearmulti\n", encoding="utf-8")
         self.dropbear.chmod(0o755)
+        self.carplay = self.tmp / "carplay"
+        self.carplay.mkdir()
+        sums = []
+        for name in ("iap2bt", "libcpaac.so", "vbtd-51.patched"):
+            data = ("fake " + name + "\n").encode()
+            path = self.carplay / name
+            path.write_bytes(data)
+            sums.append(hashlib.sha256(data).hexdigest() + "  " + name)
+        (self.carplay / "SHA256SUMS").write_text("\n".join(sums) + "\n")
         self.prior = self.tmp / "prior.json"
         self.prior.write_text(json.dumps({
             "WIFI1B_DAEMON": [hashlib.sha256(b"daemon").hexdigest()],
@@ -39,7 +48,7 @@ class BuildTests(unittest.TestCase):
     def build(self, name: str, *args: str, key: Path | None = None,
               key_id: str = "test") -> tuple[subprocess.CompletedProcess, Path]:
         out = self.tmp / name
-        env = dict(os.environ, SCOURGE_DROPBEAR=str(self.dropbear))
+        env = dict(os.environ, SCOURGE_DROPBEAR=str(self.dropbear), SCOURGE_CARPLAY_PAYLOAD=str(self.carplay))
         command = ["sh", str(SCRIPTS / "build_bundle.sh"),
                    "--out", str(out), "--dropbear", str(self.dropbear), *args]
         if key is not None:
@@ -60,6 +69,8 @@ class BuildTests(unittest.TestCase):
             self.assertEqual(hashlib.sha256(path.read_bytes()).hexdigest(), entry["sha256"])
             self.assertEqual(path.stat().st_size, entry["size"])
         self.assertFalse((out / "manifest.sig").exists())
+        sample = (out / "payload/wifi.txt.sample").read_text(encoding="utf-8")
+        self.assertIn("carplay_channel=149", sample)
         build = json.loads((out / "build.json").read_text(encoding="utf-8"))
         self.assertTrue(build["unsigned"])
         self.assertEqual(build["manifest_sha256"],

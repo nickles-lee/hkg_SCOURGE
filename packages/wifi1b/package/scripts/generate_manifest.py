@@ -191,6 +191,13 @@ def main() -> int:
     files = []
     for spec in files_spec["files"]:
         member = spec["payload"]
+        if args.profile == "fresh" and (
+                member.startswith("migrate/") or member.startswith("inventory/")
+                or member.startswith("catalog/")):
+            # A fresh owner install carries no legacy migration installer or
+            # adoption inventory; those artifacts belong only to the migrate
+            # profile.
+            continue
         if member not in payload:
             if spec.get("optional"):
                 continue
@@ -217,7 +224,8 @@ def main() -> int:
             change for change in manifest.get("system_changes", [])
             if change.get("kind") != "wifi-namespace-migrate"
         ]
-    manifest["payload"] = [payload[key] for key in sorted(payload)]
+    referenced = {entry["payload"] for entry in files}
+    manifest["payload"] = [payload[key] for key in sorted(payload) if key in referenced]
     manifest["files"] = files
     manifest = substitute_payload_hashes(manifest, payload)
     manifest = substitute_legacy_hashes(manifest, args.legacy_root)

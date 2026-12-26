@@ -27,6 +27,21 @@ from pathlib import Path
 REPLACEMENTS: list[tuple[str, str]] = [
     # The build tree no longer sits at packages/wifi1b/src depth.
     ('#include "../../common/radio_owner.h"', '#include "radio_owner.h"'),
+    # Owner bootstrap: prefer the exact verified files exposed at
+    # /run/initial_root_usb (raw-mount path and normal-mount symlink target)
+    # over a global newest-match scan that could pick a stale iphone_wifi.txt.
+    ('    char pat[256];\n'
+     '    snprintf(pat, sizeof(pat), "/media/usb/*/*/%s", name);',
+     '    char pat[256];\n'
+     '    snprintf(pat, sizeof(pat), "/run/initial_root_usb/%s", name);\n'
+     '    if (newest_match(pat, out, n)) return true;\n'
+     '    snprintf(pat, sizeof(pat), "/media/usb/*/*/%s", name);'),
+    # The owner bootstrap exposes the verified wifi.txt; never let a stale
+    # iphone_wifi.txt shadow it.
+    ('    if (!find_usb_file("iphone_wifi.txt", path, sizeof(path)) &&\n'
+     '        !find_usb_file("wifi.txt", path, sizeof(path))) {',
+     '    if (!find_usb_file("wifi.txt", path, sizeof(path)) &&\n'
+     '        !find_usb_file("iphone_wifi.txt", path, sizeof(path))) {'),
     # Make the port defaults overridable by the generated Makefile.
     ("#define DEFAULT_HTTP_PORT 8093",
      "#ifndef DEFAULT_HTTP_PORT\n#define DEFAULT_HTTP_PORT 8093\n#endif"),
@@ -49,6 +64,27 @@ REPLACEMENTS: list[tuple[str, str]] = [
     # Do not let the new QML marker look like the old WiFi marker used by
     # the historical quarantined migrate flow.
     ("WIFI1B_PAYLOAD", "WIFI_PACKAGE_PAYLOAD"),
+    # Owner decision 3A: the SSH login account is `ioniq` (UID 0), while the
+    # package service/data identity remains `wifi`.  These identity-specific
+    # forms come before the generic wifi1b -> wifi replacement.
+    ("wifi1b:x:0:0:WiFi2:/rw_data/wifi1b/home:/bin/sh",
+     "ioniq:x:0:0:SCOURGE SSH:/rw_data/wifi/home:/bin/sh"),
+    ("wifi1b:!:19000:0:99999:7:::", "ioniq:!:19000:0:99999:7:::"),
+    ('"wifi1b:", WIFI1B_PASSWD_LINE', '"ioniq:", WIFI1B_PASSWD_LINE'),
+    ('"wifi1b:", WIFI1B_SHADOW_LINE', '"ioniq:", WIFI1B_SHADOW_LINE'),
+    ("log_msg(\"ensure_car_user: could not persist wifi1b user\")",
+     "log_msg(\"ensure_car_user: could not persist ioniq user\")"),
+    ("log_msg(\"ensure_car_user: wifi1b user present\")",
+     "log_msg(\"ensure_car_user: ioniq user present\")"),
+    ("(user wifi1b, key-only)", "(user ioniq, key-only)"),
+    ("wifi1b: started wpa_supplicant", "wifi: started wpa_supplicant"),
+    ("wifi1b: wpa_supplicant startup tail", "wifi: wpa_supplicant startup tail"),
+    # Owner 5 GHz CarPlay AP default and fallbacks.
+    ("    g_cfg.cp_channel = 36;", "    g_cfg.cp_channel = 149;"),
+    ("        g_cfg.cp_channel = g_cfg.cp_band == 1 ? 6 : 36;",
+     "        g_cfg.cp_channel = g_cfg.cp_band == 1 ? 6 : 149;"),
+    ("    if (ch < 36 || ch > 165) ch = 36;",
+     "    if (ch < 36 || ch > 165) ch = 149;"),
     # Display text and the passwd GECOS field.
     ("WiFi 1b", "WiFi"),
     ("WiFi2", "WiFi"),

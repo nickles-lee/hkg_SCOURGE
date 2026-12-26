@@ -391,12 +391,13 @@ Do not conflate legacy and manager identities:
 
 - `packages/wifi` is the **legacy** WiFi/Wireless-CarPlay/SSH USB app
   (`wifi_daemon`, 8090, account `car`). The schema-2 package id is **`wifi`**
-  at `packages/wifi1b/package/` (WIP, ports 8093/2224 from `package.json`;
+  at `packages/wifi1b/package/` (WIP, ports 8093/2225 from `package.json`;
   provides `wifi.radio@1`), built from the frozen Wifi1b tree; its account is
-  `wifi`. Only `/rw_data/wifi` and `wifi-daemon.service` names overlap between
-  old WiFi and schema-2 `wifi` — the accounts do not (`car` vs `wifi`). The
-  legacy `packages/wifi1b` installer keeps id/surface `wifi1b` (8093/2224,
-  account `wifi1b`).
+  `ioniq` (UID 0), and the owner build carries the pinned wireless-CarPlay
+  payload/units from the private `SCOURGE_CARPLAY_PAYLOAD`. Only `/rw_data/wifi`
+  and `wifi-daemon.service` names overlap between old WiFi and schema-2 `wifi`
+  — the accounts do not (`car` vs `ioniq`). The legacy `packages/wifi1b`
+  installer keeps id/surface `wifi1b` (8093/2224, account `wifi1b`).
 - The Tweaks host package id is **`tweaks`**; its source directory is
   `packages/tweaks-host/`. The old monolith lives in `packages/tweaks/` and
   includes the old Reboot endpoint at 8091; the independent package is

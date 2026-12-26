@@ -3,8 +3,8 @@
   "id": "wifi",
   "version": "0.9.0",
   "lineage": "scourge.wifi",
-  "display_name": "WiFi",
-  "description": "WiFi client, CarPlay access point and SSH manager for the owner's Gen5W head unit. Replaces the deprecated WiFi app and migrates Wifi1b in place.",
+  "display_name": "WiFi & Networking",
+  "description": "Monolithic networking package for the owner's Gen5W head unit: WiFi client, 5 GHz CarPlay AP, key-only SSH login ioniq, USB-SSH, mDNS coordination, and packaged production wireless-CarPlay transport.",
   "class": "app",
   "scope": "system",
   "firmware": [
@@ -69,9 +69,24 @@
   "services": [
     {
       "unit": "wifi-daemon.service",
-      "enable": false,
+      "enable": true,
       "start": "try",
       "runtime_control": true
+    },
+    {
+      "unit": "scourge-carplay-ap.service",
+      "enable": true,
+      "runtime_control": false
+    },
+    {
+      "unit": "scourge-carplay-bridge.service",
+      "enable": true,
+      "runtime_control": false
+    },
+    {
+      "unit": "scourge-carplay-iap2bt.service",
+      "enable": true,
+      "runtime_control": false
     }
   ],
   "data": [
@@ -116,6 +131,16 @@
         "name": "car",
         "level": "unvalidated",
         "note": "not deployed"
+      },
+      {
+        "name": "carplay-transport",
+        "level": "wip",
+        "note": "production payload copied from the owner's pinned private build; first boot starts the units"
+      },
+      {
+        "name": "no-park-gate",
+        "level": "offline-validated",
+        "note": "Networking host tile allow_driving=true; wifi Page drivingPolicy=allow"
       }
     ]
   }

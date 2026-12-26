@@ -157,6 +157,8 @@ def render_page(source: str, build: str) -> str:
         "    // Adapter contract: a passive platform host may own visibility\n"
         "    // and connect closeRequested; otherwise the page owns these hooks.\n"
         "    property var pageHost: null\n"
+        "    // Owner decision: this package is usable while moving; no Park gate.\n"
+        "    property string drivingPolicy: \"allow\"\n"
         "    property int qmlGeneration: 1\n"
         f'    property string qmlBuild: "{build}"\n'
         "    signal closeRequested()\n",
@@ -167,6 +169,10 @@ def render_page(source: str, build: str) -> str:
     text = replace_once(text, PAGE_HANDLERS_OLD, PAGE_HANDLERS_NEW, "page handlers")
     text = replace_once(text, "    property int sshPort: 2224\n",
                         "    property int sshPort: 0\n", "page sshPort")
+    text = text.replace("user wifi (key-only)", "user ioniq (key-only)")
+    text = text.replace('text: "User: wifi"', 'text: "User: ioniq"')
+    text = text.replace("property int carplayChannel: 36",
+                        "property int carplayChannel: 149")
     text = replace_once(
         text,
         '    readonly property string daemonBase: "http://127.0.0.1:8093"\n',
@@ -200,8 +206,8 @@ def render_page(source: str, build: str) -> str:
     text = replace_once(
         text,
         '        return "ssh wifi@" + ipText() + " -p " + sshPort\n',
-        '        if (!sshPort) return "ssh wifi@<head-unit-ip> (port pending)"\n'
-        '        return "ssh wifi@" + ipText() + " -p " + sshPort\n',
+        '        if (!sshPort) return "ssh ioniq@<head-unit-ip> (port pending)"\n'
+        '        return "ssh ioniq@" + ipText() + " -p " + sshPort\n',
         "page ssh command",
     )
     text = replace_once(

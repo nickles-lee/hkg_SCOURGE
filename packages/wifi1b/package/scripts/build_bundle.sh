@@ -69,7 +69,7 @@ PAYLOAD="$OUT/payload"
 rm -rf "$OUT" "$BUILD"
 mkdir -p "$BUILD" "$PAYLOAD/bin" "$PAYLOAD/config" "$PAYLOAD/systemd" \
          "$PAYLOAD/qml/assets" "$PAYLOAD/migrate" "$PAYLOAD/inventory" \
-         "$PAYLOAD/meta" "$PAYLOAD/licenses" "$PAYLOAD/catalog"
+         "$PAYLOAD/meta" "$PAYLOAD/licenses" "$PAYLOAD/catalog" "$PAYLOAD/carplay"
 
 HTTP_PORT=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["ports"]["http"])' "$PKG/package.json")
 SSH_PORT=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["ports"]["ssh"])' "$PKG/package.json")
@@ -98,6 +98,48 @@ if command -v file >/dev/null 2>&1; then
         *dynamically\ linked*) echo "ERROR: dropbearmulti is dynamically linked" >&2; exit 1 ;;
     esac
 fi
+# Production wireless-CarPlay payload. These binaries are generated from the
+# owner's own firmware/private build and are never committed; the release
+# build supplies them through SCOURGE_CARPLAY_PAYLOAD.
+CARPLAY="${SCOURGE_CARPLAY_PAYLOAD:-}"
+[ -n "$CARPLAY" ] || {
+    echo "ERROR: set SCOURGE_CARPLAY_PAYLOAD to the built wireless-carplay payload directory" >&2
+    exit 2
+}
+[ -d "$CARPLAY" ] || { echo "ERROR: SCOURGE_CARPLAY_PAYLOAD not found: $CARPLAY" >&2; exit 2; }
+[ -f "$CARPLAY/SHA256SUMS" ] || {
+    echo "ERROR: missing CarPlay payload SHA256SUMS: $CARPLAY/SHA256SUMS" >&2; exit 2; }
+for f in iap2bt libcpaac.so vbtd-51.patched; do
+    [ -f "$CARPLAY/$f" ] || { echo "ERROR: missing CarPlay payload file: $CARPLAY/$f" >&2; exit 2; }
+    cp -f "$CARPLAY/$f" "$PAYLOAD/carplay/$f"
+    chmod 755 "$PAYLOAD/carplay/$f"
+done
+for f in iap2bt libcpaac.so vbtd-51.patched; do
+    want=$(awk -v f="$f" '$2 == f {print $1}' "$CARPLAY/SHA256SUMS" | head -1)
+    [ -n "$want" ] || { echo "ERROR: $f missing from CarPlay SHA256SUMS" >&2; exit 1; }
+    [ "$(sha256sum "$PAYLOAD/carplay/$f" | cut -d' ' -f1)" = "$want" ] || {
+        echo "ERROR: CarPlay payload hash mismatch: $f" >&2; exit 1; }
+done
+if [ "${SCOURGE_REQUIRE_CARPLAY_PINS:-0}" = 1 ]; then
+    [ "$(sha256sum "$PAYLOAD/carplay/iap2bt" | cut -d' ' -f1)" = \
+      387f7d90efb1f297a77999482ca348fafafb8cf7777303158444e5c850f47535 ] || {
+        echo "ERROR: iap2bt release pin mismatch" >&2; exit 1; }
+    [ "$(sha256sum "$PAYLOAD/carplay/libcpaac.so" | cut -d' ' -f1)" = \
+      6b4454ed4b41cd4086c00cc7479112ef711435eda49c37b31d4c2cdda45328a2 ] || {
+        echo "ERROR: libcpaac.so release pin mismatch" >&2; exit 1; }
+    [ "$(sha256sum "$PAYLOAD/carplay/vbtd-51.patched" | cut -d' ' -f1)" = \
+      7be165556713dcd7529638a597fc735c0e28d00e1d689c388d4b8a397c8a91dc ] || {
+        echo "ERROR: vbtd-51.patched release pin mismatch" >&2; exit 1; }
+fi
+for f in scourge-carplay-ap.sh scourge-carplay-bridge.sh \
+         scourge-carplay-ap.service scourge-carplay-bridge.service \
+         scourge-carplay-iap2bt.service; do
+    cp -f "$PKG/carplay/$f" "$PAYLOAD/carplay/$f"
+    case "$f" in
+        *.sh) chmod 755 "$PAYLOAD/carplay/$f" ;;
+        *) chmod 644 "$PAYLOAD/carplay/$f" ;;
+    esac
+done
 python3 - "$PKG/package.json" "$PAYLOAD/config/ports.json" "$BUILD_ID" <<'PY'
 import json, sys
 package = json.load(open(sys.argv[1], encoding="utf-8"))
@@ -118,14 +160,17 @@ cp -f "$PKG/qml/AppHomeScreen/qml_eco3.0/component/scourge-packages/wifi/Tile.qm
 cp -f "$PKG/qml/AppHomeScreen/qml_eco3.0/component/scourge-packages/wifi/WifiSwitch.qml" "$PAYLOAD/qml/WifiSwitch.qml"
 cp -f "$PKG/qml/AppHomeScreen/qml_eco3.0/component/scourge-packages/wifi/WifiButton.qml" "$PAYLOAD/qml/WifiButton.qml"
 cp -f "$BUILD/assets/wifi_icon_n.png" "$BUILD/assets/wifi_icon_d.png" "$PAYLOAD/qml/assets/"
-cp -f "$PKG/migrate/wifi_migrate.sh" "$PAYLOAD/migrate/wifi_migrate.sh"
-chmod 755 "$PAYLOAD/migrate/wifi_migrate.sh"
+if [ "$PROFILE" = migrate ]; then
+    cp -f "$PKG/migrate/wifi_migrate.sh" "$PAYLOAD/migrate/wifi_migrate.sh"
+    chmod 755 "$PAYLOAD/migrate/wifi_migrate.sh"
+fi
 python3 - "$LEGACY/wifi1b.txt.sample" "$PAYLOAD/wifi.txt.sample" "$SSH_PORT" <<'PY'
 import sys
 from pathlib import Path
 text = Path(sys.argv[1]).read_text(encoding="utf-8")
 text = text.replace("Wifi1b", "WiFi").replace("WiFi 1b", "WiFi")
 text = text.replace("2224", sys.argv[3])
+text = text.replace("carplay_channel=36", "carplay_channel=149")
 Path(sys.argv[2]).write_text(text, encoding="utf-8")
 PY
 printf 'ID=wifi\nVERSION=%s\nLINEAGE=scourge.wifi\nGENERATION=%s\nHTTP_PORT=%s\nSSH_PORT=%s\nPROFILE=%s\nBUILD_ID=%s\n' \
@@ -148,17 +193,19 @@ else
     echo "note: no dropbear licence found; omitting the optional licence payload" >&2
 fi
 
-if [ -n "$LEGACY_INVENTORY" ]; then
-    [ -f "$LEGACY_INVENTORY" ] || { echo "ERROR: inventory not found: $LEGACY_INVENTORY" >&2; exit 2; }
-    cp -f "$LEGACY_INVENTORY" "$PAYLOAD/inventory/wifi1b.inventory.tsv"
-    INVENTORY="$PAYLOAD/inventory/wifi1b.inventory.tsv"
-else
-    INVENTORY_ARGS="--out $PAYLOAD/inventory/wifi1b.inventory.tsv"
-    if [ -n "$PRIOR_MAP" ]; then
-        INVENTORY_ARGS="$INVENTORY_ARGS --prior-map $PRIOR_MAP --strict"
+if [ "$PROFILE" = migrate ]; then
+    if [ -n "$LEGACY_INVENTORY" ]; then
+        [ -f "$LEGACY_INVENTORY" ] || { echo "ERROR: inventory not found: $LEGACY_INVENTORY" >&2; exit 2; }
+        cp -f "$LEGACY_INVENTORY" "$PAYLOAD/inventory/wifi1b.inventory.tsv"
+        INVENTORY="$PAYLOAD/inventory/wifi1b.inventory.tsv"
+    else
+        INVENTORY_ARGS="--out $PAYLOAD/inventory/wifi1b.inventory.tsv"
+        if [ -n "$PRIOR_MAP" ]; then
+            INVENTORY_ARGS="$INVENTORY_ARGS --prior-map $PRIOR_MAP --strict"
+        fi
+        python3 "$PKG/scripts/generate_inventory.py" $INVENTORY_ARGS > "$BUILD/inventory-report.json"
+        INVENTORY="$PAYLOAD/inventory/wifi1b.inventory.tsv"
     fi
-    python3 "$PKG/scripts/generate_inventory.py" $INVENTORY_ARGS > "$BUILD/inventory-report.json"
-    INVENTORY="$PAYLOAD/inventory/wifi1b.inventory.tsv"
 fi
 
 printf 'SCOURGE WiFi %s bundle (%s)\n' "$VERSION" "$PROFILE" > "$PAYLOAD/README.txt"
@@ -182,7 +229,9 @@ Migration (Wifi1b only; old WiFi absent):
     migrate stick after this marker exists.
 
 Ports are manifest/bundle-owned (see config/ports.json); the UI does not
-hardcode them. SSH remains key-only for the `wifi` account (UID 0).
+hardcode them. SSH remains key-only for the `ioniq` account (UID 0). The
+package also carries the production wireless-CarPlay transport units and
+payload for first-boot startup after the generated AP is ready.
 EOF
 if [ "$TEST_PRIORS" = 1 ]; then
     printf '\nTEST-ONLY-PRIORS: this bundle was built with synthetic prior hashes.\n' >> "$PAYLOAD/README.txt"
